@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.1.0
+// @version      2.2.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -36,9 +36,8 @@
   const HELP = `영상 레퍼런스 툴킷 (영상 위에 마우스를 올린 상태)
 
 툴바
-  − / +       클릭 0.1 단위, 길게 누르면 계속 변함
   배속 숫자   클릭해서 직접 입력 · 휠로 0.05 단위 · 우클릭 1.0x
-  📌          툴바 고정 + 전체 기능 펼치기
+  📌          툴바 고정 + 전체 기능 펼치기 (−/+ 길게 누르기, 캡처 등)
 
 단축키
   [  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x )
@@ -168,11 +167,15 @@
   let active = null, hostEl = null, ui = null, idleTimer = 0, fitCache = 'contain', popKind = null, dragging = false, rafOn = false, lastPointerIn = 0;
 
   // 썸네일·미리보기 영상(목록 위 호버 재생)에는 툴바를 띄우지 않음
-  const THUMB_SEL = 'a[href], ytd-thumbnail, ytd-video-preview, #video-preview, ytd-rich-grid-media, ytd-reel-item-renderer, ytd-playlist-thumbnail, ytm-shorts-lockup-view-model, [class*="thumbnail" i]';
+  // 유튜브 목록 미리보기는 크기와 상관없이 제외, 링크·썸네일 안의 영상은 작을 때만 제외
+  // (인스타 피드처럼 큰 영상이 링크로 감싸진 경우는 툴바를 띄움)
+  const YT_PREVIEW = 'ytd-thumbnail, ytd-video-preview, #video-preview, ytd-rich-grid-media, ytd-reel-item-renderer, ytd-playlist-thumbnail, ytm-shorts-lockup-view-model';
+  const THUMB_SEL = 'a[href], [class*="thumbnail" i]';
   function isMainVideo(v) {
     const r = v.getBoundingClientRect();
     if (r.width < 280 || r.height < 160) return false;
-    return !v.closest(THUMB_SEL);
+    if (v.closest(YT_PREVIEW)) return false;
+    return !(r.width < 420 && v.closest(THUMB_SEL));
   }
 
   function btn(name, title, fn, cls) {
@@ -209,6 +212,9 @@
     ui.B = btn('B', '반복 끝점 (Alt+B)', () => setB(active), 'ab');
     ui.pin = btn('pin', '툴바 고정 + 전체 기능', togglePin);
     ui.full = h('div', { class: 'full' },
+      holdBtn('minus', '배속 -0.1 (길게 누르면 계속)', -0.1), holdBtn('plus', '배속 +0.1 (길게 누르면 계속)', 0.1),
+      btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active)),
+      h('span', { class: 'sep' }),
       btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1)),
       h('span', { class: 'sep' }),
       ui.A, ui.B, btn('loop', '반복 해제 (Alt+L)', () => clearLoop(active)),
@@ -217,9 +223,7 @@
       btn('download', '다운로드', () => togglePop('download')),
       btn('help', '사용법', () => togglePop('help')));
     ui.bar = h('div', { class: 'bar' },
-      h('div', { class: 'main' },
-        holdBtn('minus', '배속 -0.1 (길게 누르면 계속)', -0.1), ui.spd, holdBtn('plus', '배속 +0.1 (길게 누르면 계속)', 0.1),
-        btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active)), ui.pin),
+      h('div', { class: 'main' }, ui.spd, ui.pin),
       ui.full);
 
     ui.status = h('div', { class: 'status' });
@@ -231,6 +235,7 @@
     ui.scrub = h('div', { class: 'scrub' }, ui.track, ui.time, ui.tip);
     ui.pop = h('div', { class: 'pop', style: 'display:none' });
     ui.wrap = h('div', { class: `wrap idle ${CFG.pinned ? 'pinned' : ''}` }, ui.status, ui.bar, ui.scrub, ui.pop);
+    if (/(^|\.)instagram\.com$/.test(location.hostname)) { ui.bar.style.top = '58px'; ui.pop.style.top = '98px'; ui.status.style.top = '58px'; }
     ui.pin.classList.toggle('on', CFG.pinned);
     root.append(ui.wrap);
 
