@@ -1,10 +1,14 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.0.0
-// @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 분석 HUD — 탐색바·미세 배속·프레임 이동·A-B 반복·원본 프레임 캡처·컷 리듬 측정·세이프존·리프레임 가이드·컬러 팔레트·다운로드 안내 + 쇼츠→일반 플레이어
+// @version      2.0.0
+// @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바 + 쇼츠→일반 플레이어
 // @author       veryJune
 // @match        *://*/*
+// @exclude      *://docs.google.com/*
+// @exclude      *://mail.google.com/*
+// @exclude      *://*.figma.com/*
+// @exclude      *://*.canva.com/*
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -25,19 +29,23 @@
     shortsRedirect: GM_getValue('shortsRedirect', true),
     scrubber: GM_getValue('scrubber', true),
     fps: GM_getValue('fps', 30),
+    pinned: GM_getValue('pinned', false),
   };
   const disabledHosts = GM_getValue('disabledHosts', []);
   const siteOff = disabledHosts.includes(HOST);
 
-  const HELP = `영상 레퍼런스 툴킷 단축키 (영상 위에 마우스를 올린 상태)
+  const HELP = `영상 레퍼런스 툴킷 (영상 위에 마우스를 올린 상태)
 
-[  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x )
-,  /  .     1프레임 뒤 / 앞 (유튜브는 자체 기능 사용)
-Alt+S      현재 프레임 원본 해상도 PNG 저장
-Alt+C      컷 지점 찍기 (컷 리듬 측정)
-Alt+A / B  반복 구간 시작 / 끝,  Alt+L 반복 해제
-Alt+G      세이프존 가이드 (릴스→쇼츠→틱톡→끔)
-Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
+툴바
+  − / +       클릭 0.1 단위, 길게 누르면 계속 변함
+  배속 숫자   클릭해서 직접 입력 · 휠로 0.05 단위 · 우클릭 1.0x
+  📌          툴바 고정 + 전체 기능 펼치기
+
+단축키
+  [  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x )
+  ,  /  .     1프레임 뒤 / 앞 (유튜브는 자체 기능)
+  Alt+S      현재 프레임 원본 해상도 PNG
+  Alt+A / B  반복 구간 시작 / 끝,  Alt+L 반복 해제
 
 맥은 Alt 대신 Option.`;
 
@@ -52,9 +60,8 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     const list = [24, 25, 30, 50, 60];
     GM_setValue('fps', list[(list.indexOf(CFG.fps) + 1) % list.length]); location.reload();
   });
-  GM_registerMenuCommand('⌨️ 단축키 보기', () => alert(HELP));
+  GM_registerMenuCommand('⌨️ 사용법 보기', () => alert(HELP));
   if (siteOff) return;
-
 
   /* ───────── 1. 유튜브 쇼츠 → 일반 플레이어 ───────── */
   if (IS_YT && CFG.shortsRedirect) {
@@ -64,17 +71,11 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     };
     check();
     let last = location.href;
-    setInterval(() => { if (location.href !== last) { last = location.href; check(); } }, 400);
+    setInterval(() => { if (location.href !== last) { last = location.href; check(); } }, 500);
   }
 
-  /* ───────── 2. 스트리밍 주소 수집 (다운로드 안내용) ───────── */
-  const streamUrls = new Set();
+  // 스트림 주소(m3u8/mpd)를 다운로드 안내 때 찾을 수 있게 기록 버퍼만 늘려 둠 (감시 비용 없음)
   try { performance.setResourceTimingBufferSize(3000); } catch (_) { /* noop */ }
-  try {
-    new PerformanceObserver((list) => list.getEntries().forEach((e) => {
-      if (/\.(m3u8|mpd)(\?|$)/i.test(e.name)) streamUrls.add(e.name);
-    })).observe({ type: 'resource', buffered: true });
-  } catch (_) { /* noop */ }
 
   /* ───────── 유틸 ───────── */
   const h = (tag, attrs = {}, ...kids) => {
@@ -89,6 +90,28 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
     return el;
   };
+  const ICON = {
+    minus: 'M5 12h14',
+    plus: 'M12 5v14M5 12h14',
+    camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+    pin: 'M9 3h6l-1 7 3 3H7l3-3zM12 13v8',
+    back: 'M14 6l-6 6 6 6M18 6v12',
+    fwd: 'M10 6l6 6-6 6M6 6v12',
+    loop: 'M17 2l4 4-4 4M3 12V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 12v3a3 3 0 0 1-3 3H3',
+    palette: 'M12 3a9 9 0 1 0 0 18c1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3zM7.5 12h.01M10 7.5h.01M14.5 7.5h.01',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.8-1.1 1.6v.5M12 17h.01',
+    more: 'M6 12h.01M12 12h.01M18 12h.01',
+  };
+  const icon = (name) => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', ICON[name]);
+    s.append(p);
+    return s;
+  };
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const fmt = (t) => {
     if (!isFinite(t)) return '--:--.--';
@@ -97,18 +120,7 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
   };
   // 파일명은 영문만: Chrome은 <a download>에 한글이 섞이면 이름을 버리고 "download"로 저장함
   const slug = (s) => (s || '').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
-  const mediaId = () => {
-    const yt = IS_YT && new URLSearchParams(location.search).get('v');
-    if (yt) return yt;
-    const code = (active && pageUrlFor(active) || location.href).match(/\/(?:reel|p|video|shorts)\/([\w-]+)/);
-    return code ? code[1] : slug(document.title) || 'video';
-  };
-  const baseName = () => `${HOST}_${mediaId()}`;
   const hex = (r, g, b) => '#' + [r, g, b].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('');
-  const isTyping = (e) => {
-    const t = e.composedPath()[0];
-    return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-  };
   const saveBlob = (blob, name) => {
     const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.documentElement.append(a); a.click(); a.remove();
@@ -116,63 +128,83 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
   };
   const copy = (text, msg) => { GM_setClipboard(text, 'text'); toast(msg || '복사했습니다'); };
 
-  /* ───────── 3. HUD ───────── */
+  /* ───────── 2. HUD ───────── */
   const CSS = `
   :host{all:initial}
   .wrap{position:fixed;pointer-events:none;z-index:2147483640;font:500 12px/1.25 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;color:#f5f5f7;-webkit-font-smoothing:antialiased}
-  .bar{position:absolute;top:8px;right:8px;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:1px;max-width:calc(100% - 16px);padding:4px;border-radius:12px;
-    background:rgba(18,18,20,.72);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
-    border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 28px rgba(0,0,0,.35);pointer-events:auto;transition:opacity .2s,transform .2s}
-  .idle .bar,.idle .scrub{opacity:0;transform:translateY(-4px);pointer-events:none}
-  button{all:unset;cursor:pointer;min-width:26px;height:26px;padding:0 6px;box-sizing:border-box;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;color:inherit;white-space:nowrap}
-  button:hover{background:rgba(255,255,255,.13)}
-  button.on{background:#0a84ff}
-  .sep{width:1px;height:16px;background:rgba(255,255,255,.16);margin:0 3px}
-  .spd{min-width:44px;font-variant-numeric:tabular-nums}
-  .status{position:absolute;bottom:46px;left:10px;padding:5px 9px;border-radius:8px;background:rgba(18,18,20,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-    font-variant-numeric:tabular-nums;white-space:pre;opacity:0;transition:opacity .2s}
+  .bar{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;max-width:calc(100% - 16px);padding:3px;border-radius:11px;
+    background:rgba(16,16,18,.38);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 4px 18px rgba(0,0,0,.18);pointer-events:auto;transition:opacity .22s,transform .22s,background .18s}
+  .bar:hover,.pinned .bar{background:rgba(16,16,18,.74);box-shadow:0 8px 28px rgba(0,0,0,.35)}
+  .idle .bar,.idle .scrub{opacity:0;transform:translateY(-3px);pointer-events:none}
+  .main{display:flex;align-items:center;gap:1px}
+  .full{display:none;align-items:center;gap:1px;flex-wrap:wrap;justify-content:flex-end}
+  /* 펼치면 둘째 줄: 첫 줄(배속·캡처·고정)은 위치가 그대로라 손이 헤매지 않음 */
+  .pinned .full{display:flex;margin-top:2px;padding-top:3px;border-top:1px solid rgba(255,255,255,.1)}
+  button{all:unset;cursor:pointer;height:26px;min-width:26px;padding:0 5px;box-sizing:border-box;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;color:inherit;opacity:.88}
+  button:hover{background:rgba(255,255,255,.14);opacity:1}
+  button.on{background:#0a84ff;opacity:1}
+  svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .sep{width:1px;height:15px;background:rgba(255,255,255,.18);margin:0 3px}
+  .spd{min-width:46px;padding:0 4px;font-variant-numeric:tabular-nums;font-weight:600;cursor:ns-resize}
+  .spdin{all:unset;box-sizing:border-box;width:46px;height:24px;padding:0 4px;border-radius:7px;background:#fff;color:#111;text-align:center;font:600 12px ui-monospace,Consolas,monospace}
+  .ab{font-weight:700;font-size:11.5px}
+  .status{position:absolute;top:10px;left:10px;padding:4px 8px;border-radius:7px;background:rgba(16,16,18,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    font-variant-numeric:tabular-nums;font-size:11px;white-space:pre;opacity:0;transition:opacity .2s}
   .status.show{opacity:1}
-  .scrub{position:absolute;left:10px;right:10px;bottom:8px;height:28px;display:none;align-items:center;gap:8px;pointer-events:auto;cursor:pointer;transition:opacity .2s}
+  .scrub{position:absolute;left:12px;right:58px;bottom:6px;height:16px;display:none;align-items:center;pointer-events:auto;cursor:pointer;transition:opacity .2s}
   .scrub.show{display:flex}
-  .track{position:relative;flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.3);transition:height .12s}
-  .scrub:hover .track{height:7px}
-  .fill{position:absolute;inset:0 auto 0 0;border-radius:4px;background:#fff}
-  .abm{position:absolute;top:-2px;bottom:-2px;border-radius:2px;background:rgba(10,132,255,.6)}
-  .cutm{position:absolute;top:-4px;bottom:-4px;width:2px;background:#ffd60a}
-  .time{font-size:11px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.7);white-space:nowrap}
-  .tip{position:absolute;bottom:16px;transform:translateX(-50%);padding:3px 6px;border-radius:6px;background:rgba(18,18,20,.9);font-size:11px;font-variant-numeric:tabular-nums;display:none;white-space:nowrap}
-  .pop{position:absolute;top:48px;right:8px;width:min(310px,calc(100% - 16px));max-height:calc(100% - 64px);overflow:auto;box-sizing:border-box;padding:12px;border-radius:12px;
+  .track{position:relative;flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.32);transition:height .12s}
+  .scrub:hover .track{height:6px}
+  .fill{position:absolute;inset:0 auto 0 0;border-radius:3px;background:#fff}
+  .abm{position:absolute;top:-1px;bottom:-1px;border-radius:2px;background:rgba(10,132,255,.65)}
+  .time{position:absolute;left:0;bottom:16px;font-size:10.5px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;opacity:.9}
+  .tip{position:absolute;bottom:18px;transform:translateX(-50%);padding:2px 6px;border-radius:5px;background:rgba(16,16,18,.88);font-size:10.5px;font-variant-numeric:tabular-nums;display:none;white-space:nowrap}
+  .pop{position:absolute;top:44px;right:8px;width:min(300px,calc(100% - 16px));max-height:calc(100% - 60px);overflow:auto;box-sizing:border-box;padding:12px;border-radius:12px;
     background:rgba(24,24,27,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 40px rgba(0,0,0,.5);pointer-events:auto;line-height:1.5}
   .pop h4{margin:0 0 8px;font-size:13px;font-weight:650}
   .pop p{margin:6px 0;color:#c7c7cc}
-  .pop code{display:block;margin:4px 0;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,.08);font:11px/1.45 ui-monospace,Consolas,monospace;word-break:break-all;color:#e5e5ea}
-  .pop table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-  .pop td{padding:2px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .pop code{display:block;margin:4px 0;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,.08);font:11px/1.45 ui-monospace,Consolas,monospace;word-break:break-all;white-space:pre-wrap;color:#e5e5ea}
   .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .row button{height:28px;padding:0 10px;background:rgba(255,255,255,.1)}
   .sw{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .sw button{height:auto;padding:0;flex-direction:column;gap:0;overflow:hidden;border:1px solid rgba(255,255,255,.12)}
   .sw i{display:block;width:100%;height:40px}
   .sw span{padding:4px 0;font:11px ui-monospace,Consolas,monospace}
-  .zone,.guide{position:absolute;overflow:hidden}
-  .mask{position:absolute;background:rgba(255,59,48,.26);outline:1px dashed rgba(255,90,80,.95);outline-offset:-1px}
-  .zlbl{position:absolute;left:50%;top:40%;transform:translateX(-50%);padding:3px 8px;border-radius:6px;background:rgba(255,59,48,.88);font-size:11px;white-space:nowrap}
-  .frame{position:absolute;top:0;bottom:0;box-sizing:border-box;border:2px solid #ffd60a;box-shadow:0 0 0 9999px rgba(0,0,0,.55);pointer-events:auto;cursor:ew-resize}
-  .glbl{position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:2px 7px;border-radius:6px;background:#ffd60a;color:#000;font-size:11px;white-space:nowrap}
-  .toast{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);padding:7px 13px;border-radius:999px;background:rgba(18,18,20,.9);white-space:nowrap;animation:fade .2s}
-  @keyframes fade{from{opacity:0;transform:translate(-50%,4px)}}
+  .toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:7px 13px;border-radius:999px;background:rgba(16,16,18,.82);white-space:nowrap;animation:fade .18s}
+  @keyframes fade{from{opacity:0;transform:translate(-50%,-46%)}}
   `;
 
   const ST = new WeakMap();
-  const st = (v) => { if (!ST.has(v)) ST.set(v, { a: null, b: null, cuts: [] }); return ST.get(v); };
+  const st = (v) => { if (!ST.has(v)) ST.set(v, { a: null, b: null }); return ST.get(v); };
 
-  let active = null, hostEl = null, ui = null, idleTimer = 0, fitCache = 'contain';
-  let zoneMode = 0, guideMode = 0, guideX = 0.5, popKind = null, dragging = false;
-  const ZONES = [null,
-    { name: '릴스', top: 0.12, bottom: 0.30, left: 0.05, right: 0.14 },
-    { name: '쇼츠', top: 0.10, bottom: 0.25, left: 0.05, right: 0.15 },
-    { name: '틱톡', top: 0.08, bottom: 0.26, left: 0.05, right: 0.14 }];
-  const GUIDES = [null, { name: '9:16', r: 9 / 16 }, { name: '4:5', r: 4 / 5 }, { name: '1:1', r: 1 }];
+  let active = null, hostEl = null, ui = null, idleTimer = 0, fitCache = 'contain', popKind = null, dragging = false, rafOn = false, lastPointerIn = 0;
+
+  // 썸네일·미리보기 영상(목록 위 호버 재생)에는 툴바를 띄우지 않음
+  const THUMB_SEL = 'a[href], ytd-thumbnail, ytd-video-preview, #video-preview, ytd-rich-grid-media, ytd-reel-item-renderer, ytd-playlist-thumbnail, ytm-shorts-lockup-view-model, [class*="thumbnail" i]';
+  function isMainVideo(v) {
+    const r = v.getBoundingClientRect();
+    if (r.width < 280 || r.height < 160) return false;
+    return !v.closest(THUMB_SEL);
+  }
+
+  function btn(name, title, fn, cls) {
+    return h('button', { title, class: cls, onclick: (e) => { e.stopPropagation(); fn(); } }, ICON[name] ? icon(name) : name);
+  }
+
+  // 누르고 있으면 점점 빨라지며 반복
+  function holdBtn(name, title, delta) {
+    const b = h('button', { title }, icon(name));
+    let t1 = 0, t2 = 0, n = 0;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    b.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); b.setPointerCapture(e.pointerId);
+      speed(active, delta); n = 0;
+      t1 = setTimeout(() => { t2 = setInterval(() => { n++; speed(active, delta * (n > 12 ? 1 : 0.5), true); }, 90); }, 380);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => b.addEventListener(t, stop));
+    return b;
+  }
 
   function mount() {
     if (hostEl) return;
@@ -181,25 +213,27 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     try { const sh = new CSSStyleSheet(); sh.replaceSync(CSS); root.adoptedStyleSheets = [sh]; }
     catch (_) { root.append(h('style', { text: CSS })); }
 
-    const b = (label, title, fn, cls) => h('button', { title, class: cls, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
     ui = {};
-    ui.spd = b('1.00x', '배속 초기화 ( \\ )', () => setSpeed(active, 1), 'spd');
-    ui.A = b('A', '반복 시작점 (Alt+A)', () => setA(active));
-    ui.B = b('B', '반복 끝점 (Alt+B)', () => setB(active));
-    ui.cut = b('✂', '컷 지점 찍기 (Alt+C)', () => markCut(active));
-    ui.zone = b('▦', '세이프존 가이드 (Alt+G)', cycleZone);
-    ui.guide = b('▯', '리프레임 가이드 (Alt+9)', cycleGuide);
+    ui.spd = h('button', { class: 'spd', title: '클릭: 직접 입력 · 휠: ±0.05 · 우클릭: 1.0x' }, '1.00x');
+    ui.spd.addEventListener('click', (e) => { e.stopPropagation(); editSpeed(); });
+    ui.spd.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); setSpeed(active, 1); });
+    ui.spd.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); speed(active, e.deltaY < 0 ? 0.05 : -0.05, true); }, { passive: false });
+    ui.A = btn('A', '반복 시작점 (Alt+A)', () => setA(active), 'ab');
+    ui.B = btn('B', '반복 끝점 (Alt+B)', () => setB(active), 'ab');
+    ui.pin = btn('pin', '툴바 고정 + 전체 기능', togglePin);
+    ui.full = h('div', { class: 'full' },
+      btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1)),
+      h('span', { class: 'sep' }),
+      ui.A, ui.B, btn('loop', '반복 해제 (Alt+L)', () => clearLoop(active)),
+      h('span', { class: 'sep' }),
+      btn('palette', '이 프레임 컬러 팔레트', () => togglePop('palette')),
+      btn('download', '다운로드', () => togglePop('download')),
+      btn('help', '사용법', () => togglePop('help')));
     ui.bar = h('div', { class: 'bar' },
-      b('−', '배속 -0.1 ( [ )', () => speed(active, -0.1)), ui.spd, b('+', '배속 +0.1 ( ] )', () => speed(active, 0.1)),
-      h('span', { class: 'sep' }),
-      b('◂1f', '1프레임 뒤 ( , )', () => step(active, -1)), b('1f▸', '1프레임 앞 ( . )', () => step(active, 1)),
-      h('span', { class: 'sep' }),
-      ui.A, ui.B, b('⟲', '반복 해제 (Alt+L)', () => clearLoop(active)),
-      h('span', { class: 'sep' }),
-      b('📸', '프레임 PNG 저장 (Alt+S)', () => snapshot(active)), ui.cut, b('☰', '컷 리듬 표', () => togglePop('cuts')),
-      h('span', { class: 'sep' }),
-      ui.zone, ui.guide, b('🎨', '이 프레임 컬러 팔레트', () => togglePop('palette')), b('⬇', '다운로드', () => togglePop('download')),
-      b('?', '단축키', () => togglePop('help')));
+      h('div', { class: 'main' },
+        holdBtn('minus', '배속 -0.1 (길게 누르면 계속)', -0.1), ui.spd, holdBtn('plus', '배속 +0.1 (길게 누르면 계속)', 0.1),
+        btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active)), ui.pin),
+      ui.full);
 
     ui.status = h('div', { class: 'status' });
     ui.fill = h('div', { class: 'fill' });
@@ -208,45 +242,26 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     ui.tip = h('div', { class: 'tip' });
     ui.time = h('span', { class: 'time' });
     ui.scrub = h('div', { class: 'scrub' }, ui.track, ui.time, ui.tip);
-    ui.zoneBox = h('div', { class: 'zone', style: 'display:none' });
-    ui.guideBox = h('div', { class: 'guide', style: 'display:none' });
-    ui.frame = h('div', { class: 'frame' }, h('span', { class: 'glbl' }));
-    ui.guideBox.append(ui.frame);
     ui.pop = h('div', { class: 'pop', style: 'display:none' });
-    ui.wrap = h('div', { class: 'wrap idle' }, ui.zoneBox, ui.guideBox, ui.status, ui.bar, ui.scrub, ui.pop);
+    ui.wrap = h('div', { class: `wrap idle ${CFG.pinned ? 'pinned' : ''}` }, ui.status, ui.bar, ui.scrub, ui.pop);
+    ui.pin.classList.toggle('on', CFG.pinned);
     root.append(ui.wrap);
 
-    // HUD 클릭이 사이트(일시정지 토글 등)로 새지 않게
+    // HUD 조작이 사이트(일시정지 토글 등)로 새지 않게
     ['pointerdown', 'mousedown', 'click', 'dblclick'].forEach((t) => ui.wrap.addEventListener(t, (e) => e.stopPropagation()));
 
-    // 탐색바
     const seekAt = (e) => {
       const r = ui.track.getBoundingClientRect();
       return clamp((e.clientX - r.left) / r.width, 0, 1) * (active?.duration || 0);
     };
-    ui.scrub.addEventListener('pointerdown', (e) => {
-      if (!active) return;
-      dragging = true; ui.scrub.setPointerCapture(e.pointerId); active.currentTime = seekAt(e);
-    });
+    ui.scrub.addEventListener('pointerdown', (e) => { if (!active) return; dragging = true; ui.scrub.setPointerCapture(e.pointerId); active.currentTime = seekAt(e); });
     ui.scrub.addEventListener('pointermove', (e) => {
       const t = seekAt(e), r = ui.track.getBoundingClientRect();
-      ui.tip.style.display = 'block'; ui.tip.style.left = `${e.clientX - r.left}px`; ui.tip.textContent = fmt(t);
+      ui.tip.style.display = 'block'; ui.tip.style.left = `${clamp(e.clientX - r.left, 20, r.width - 20)}px`; ui.tip.textContent = fmt(t);
       if (dragging && active) active.currentTime = t;
     });
     ui.scrub.addEventListener('pointerup', () => { dragging = false; });
     ui.scrub.addEventListener('pointerleave', () => { ui.tip.style.display = 'none'; });
-
-    // 리프레임 가이드 드래그
-    let gStart = null;
-    ui.frame.addEventListener('pointerdown', (e) => { gStart = { x: e.clientX, g: guideX }; ui.frame.setPointerCapture(e.pointerId); });
-    ui.frame.addEventListener('pointermove', (e) => {
-      if (!gStart) return;
-      const W = ui.guideBox.clientWidth, fw = ui.frame.offsetWidth;
-      if (W > fw) guideX = clamp(gStart.g + (e.clientX - gStart.x) / (W - fw), 0, 1);
-    });
-    ui.frame.addEventListener('pointerup', () => { gStart = null; });
-
-    requestAnimationFrame(tick);
   }
 
   function attach() {
@@ -263,69 +278,62 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     mount(); attach(); closePop();
     fitCache = getComputedStyle(v).objectFit;
     ui.scrub.classList.toggle('show', CFG.scrubber && !NATIVE_SCRUB && !v.controls);
-    ensureLoopListener(v);
+    if (!v.__vrtLoop) {
+      v.__vrtLoop = true;
+      v.addEventListener('timeupdate', () => { const s = st(v); if (s.a != null && s.b != null && v.currentTime >= s.b) v.currentTime = s.a; });
+    }
+    renderMarks();
   }
 
   function wake() {
     if (!ui) return;
+    lastPointerIn = performance.now();
     ui.wrap.classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { if (!popKind && !dragging) ui.wrap.classList.add('idle'); }, 2000);
+    idleTimer = setTimeout(() => { if (!popKind && !dragging && !ui.editing) ui.wrap.classList.add('idle'); }, 1800);
+    startTick();
   }
 
-  function contentRect(v, r) {
-    const vw = v.videoWidth, vh = v.videoHeight;
-    if (!vw || !vh || fitCache === 'cover' || fitCache === 'fill') return { x: 0, y: 0, w: r.width, h: r.height };
-    const s = Math.min(r.width / vw, r.height / vh), w = vw * s, hh = vh * s;
-    return { x: (r.width - w) / 2, y: (r.height - hh) / 2, w, h: hh };
+  function togglePin() {
+    CFG.pinned = !CFG.pinned;
+    GM_setValue('pinned', CFG.pinned);
+    ui.wrap.classList.toggle('pinned', CFG.pinned);
+    ui.pin.classList.toggle('on', CFG.pinned);
+    if (!CFG.pinned) closePop();
+    toast(CFG.pinned ? '툴바 고정 · 전체 기능' : '미니 툴바');
   }
 
-  const place = (el, c) => Object.assign(el.style, { left: `${c.x}px`, top: `${c.y}px`, width: `${c.w}px`, height: `${c.h}px` });
-
+  // 화면 갱신 루프는 HUD가 보이는 동안만 돈다 (숨으면 즉시 정지)
+  function startTick() { if (!rafOn) { rafOn = true; requestAnimationFrame(tick); } }
   function tick() {
+    if (!active || !active.isConnected) { rafOn = false; active = null; if (ui) ui.wrap.style.display = 'none'; return; }
+    const idle = ui.wrap.classList.contains('idle');
+    const s = st(active);
+    if (idle && !CFG.pinned && s.a == null) { rafOn = false; ui.wrap.style.display = 'none'; return; }
     requestAnimationFrame(tick);
-    if (!active) return;
-    if (!active.isConnected) { active = null; ui.wrap.style.display = 'none'; return; }
     const r = active.getBoundingClientRect();
     if (r.width < 80 || r.bottom < 0 || r.top > innerHeight) { ui.wrap.style.display = 'none'; return; }
     ui.wrap.style.display = '';
-    place(ui.wrap, { x: r.left, y: r.top, w: r.width, h: r.height });
-
-    const v = active, s = st(v), d = v.duration || 0;
-    ui.spd.textContent = `${v.playbackRate.toFixed(2)}x`;
+    Object.assign(ui.wrap.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    // 고정 모드라도 마우스가 오래 떠나 있으면 툴바만 살짝 남김
+    if (CFG.pinned && idle) ui.wrap.classList.remove('idle');
+    const v = active, d = v.duration || 0;
+    if (!ui.editing) ui.spd.textContent = `${v.playbackRate.toFixed(2)}x`;
     ui.fill.style.width = d ? `${(v.currentTime / d) * 100}%` : '0';
     ui.time.textContent = `${fmt(v.currentTime)} / ${fmt(d)}`;
     if (s.a != null && s.b != null && v.currentTime >= s.b) v.currentTime = s.a;
-
-    const lines = [];
-    if (s.a != null || s.b != null) lines.push(`⟲ ${s.a != null ? fmt(s.a) : '…'} → ${s.b != null ? fmt(s.b) : '…'}`);
-    if (s.cuts.length) {
-      const st2 = cutStats(s.cuts);
-      lines.push(`✂ ${s.cuts.length}컷 · 평균 샷 ${st2.avg.toFixed(2)}s`);
-    }
-    ui.status.textContent = lines.join('\n');
-    ui.status.classList.toggle('show', lines.length > 0);
+    const lines = (s.a != null || s.b != null) ? `⟲ ${s.a != null ? fmt(s.a) : '…'} → ${s.b != null ? fmt(s.b) : '…'}` : '';
+    ui.status.textContent = lines;
+    ui.status.classList.toggle('show', !!lines);
     ui.A.classList.toggle('on', s.a != null);
     ui.B.classList.toggle('on', s.b != null);
-
-    const c = contentRect(v, r);
-    if (zoneMode) place(ui.zoneBox, c);
-    if (guideMode) {
-      place(ui.guideBox, c);
-      const fw = Math.min(c.w, c.h * GUIDES[guideMode].r);
-      ui.frame.style.width = `${fw}px`;
-      ui.frame.style.left = `${guideX * (c.w - fw)}px`;
-      ui.frame.firstChild.textContent = `${GUIDES[guideMode].name} · 중심 ${Math.round(((guideX * (c.w - fw)) + fw / 2) / c.w * 100)}%`;
-    }
   }
 
   function renderMarks() {
     if (!ui || !active) return;
     const s = st(active), d = active.duration || 0;
     ui.marks.replaceChildren();
-    if (!d) return;
-    if (s.a != null && s.b != null) ui.marks.append(h('div', { class: 'abm', style: `left:${(s.a / d) * 100}%;width:${((s.b - s.a) / d) * 100}%` }));
-    s.cuts.forEach((t) => ui.marks.append(h('div', { class: 'cutm', style: `left:${(t / d) * 100}%` })));
+    if (d && s.a != null && s.b != null) ui.marks.append(h('div', { class: 'abm', style: `left:${(s.a / d) * 100}%;width:${((s.b - s.a) / d) * 100}%` }));
   }
 
   function toast(msg) {
@@ -333,22 +341,55 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     ui.wrap.querySelector('.toast')?.remove();
     const t = h('div', { class: 'toast', text: msg });
     ui.wrap.append(t);
-    setTimeout(() => t.remove(), 1800);
+    setTimeout(() => t.remove(), 1100);
   }
 
   /* ───────── 동작 ───────── */
-  function setSpeed(v, r) { if (!v) return; v.playbackRate = clamp(Math.round(r * 100) / 100, 0.1, 4); toast(`${v.playbackRate.toFixed(2)}x`); }
-  function speed(v, d) { if (v) setSpeed(v, v.playbackRate + d); }
+  function setSpeed(v, r, quiet) {
+    if (!v) return;
+    v.playbackRate = clamp(Math.round(r * 100) / 100, 0.1, 16);
+    if (ui && !ui.editing) ui.spd.textContent = `${v.playbackRate.toFixed(2)}x`;
+    if (!quiet) toast(`${v.playbackRate.toFixed(2)}x`);
+  }
+  function speed(v, d, quiet) { if (v) setSpeed(v, v.playbackRate + d, quiet); }
   function step(v, dir) { if (!v) return; v.pause(); v.currentTime = clamp(v.currentTime + dir / CFG.fps, 0, v.duration || 1e9); }
 
-  function ensureLoopListener(v) {
-    if (v.__vrtLoop) return;
-    v.__vrtLoop = true;
-    v.addEventListener('timeupdate', () => { const s = st(v); if (s.a != null && s.b != null && v.currentTime >= s.b) v.currentTime = s.a; });
+  function editSpeed() {
+    if (!active || ui.editing) return;
+    ui.editing = true;
+    const input = h('input', { class: 'spdin', value: active.playbackRate.toFixed(2), inputmode: 'decimal' });
+    const done = (apply) => {
+      if (!ui.editing) return;
+      ui.editing = false;
+      const val = parseFloat(input.value.replace(',', '.'));
+      input.replaceWith(ui.spd);
+      if (apply && val > 0) setSpeed(active, val);
+      wake();
+    };
+    ui.editDone = done; // Enter/Esc는 아래 window 키 핸들러에서 처리 (사이트 단축키 차단과 함께)
+    input.addEventListener('blur', () => done(true));
+    ui.spd.replaceWith(input);
+    input.focus(); input.select();
   }
+
   function setA(v) { if (!v) return; const s = st(v); s.a = v.currentTime; if (s.b != null && s.b <= s.a) s.b = null; renderMarks(); toast(`A ${fmt(s.a)}`); }
   function setB(v) { if (!v) return; const s = st(v); if (s.a == null || v.currentTime <= s.a) { toast('A 지점을 먼저 찍어주세요'); return; } s.b = v.currentTime; renderMarks(); toast(`반복 ${fmt(s.a)} → ${fmt(s.b)}`); }
   function clearLoop(v) { if (!v) return; const s = st(v); s.a = s.b = null; renderMarks(); toast('반복 해제'); }
+
+  function pageUrlFor(v) {
+    if (/instagram\.com$/.test(HOST)) {
+      const a = v.closest('article, [role="dialog"], main')?.querySelector('a[href*="/reel/"], a[href*="/p/"]');
+      if (a) return a.href.split('?')[0];
+    }
+    return location.href;
+  }
+  const mediaId = () => {
+    const yt = IS_YT && new URLSearchParams(location.search).get('v');
+    if (yt) return yt;
+    const code = ((active && pageUrlFor(active)) || location.href).match(/\/(?:reel|p|video|shorts)\/([\w-]+)/);
+    return code ? code[1] : slug(document.title) || 'video';
+  };
+  const baseName = () => `${HOST}_${mediaId()}`;
 
   function snapshot(v) {
     if (!v || !v.videoWidth) { toast('영상이 아직 로드되지 않았습니다'); return; }
@@ -358,54 +399,11 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
       c.toBlob((blob) => {
         if (!blob) return;
         saveBlob(blob, `${baseName()}_${fmt(v.currentTime).replace(':', 'm')}s.png`);
-        toast(`📸 ${v.videoWidth}×${v.videoHeight} 저장`);
+        toast(`${v.videoWidth}×${v.videoHeight} 저장`);
       }, 'image/png');
     } catch (_) {
-      toast('이 사이트는 영상 캡처가 막혀 있습니다 → OS 캡처(Win+Shift+S)');
+      toast('캡처가 막힌 영상입니다 → OS 캡처 사용');
     }
-  }
-
-  function cutStats(cuts) {
-    const pts = [0, ...cuts];
-    const shots = pts.slice(1).map((t, i) => t - pts[i]);
-    const avg = shots.reduce((a, b) => a + b, 0) / (shots.length || 1);
-    return { shots, avg, min: Math.min(...shots), max: Math.max(...shots) };
-  }
-  function markCut(v) {
-    if (!v) return;
-    const s = st(v), t = Math.round(v.currentTime * 100) / 100;
-    if (!s.cuts.some((c) => Math.abs(c - t) < 0.05)) s.cuts.push(t);
-    s.cuts.sort((a, b) => a - b);
-    renderMarks();
-    toast(`✂ ${s.cuts.length}번째 컷 · ${fmt(t)}`);
-    if (popKind === 'cuts') renderPop();
-  }
-
-  function cycleZone() {
-    zoneMode = (zoneMode + 1) % ZONES.length;
-    if (!ui) return;
-    ui.zone.classList.toggle('on', !!zoneMode);
-    ui.zoneBox.style.display = zoneMode ? '' : 'none';
-    ui.zoneBox.replaceChildren();
-    const z = ZONES[zoneMode];
-    if (!z) { toast('세이프존 끔'); return; }
-    const pct = (n) => `${n * 100}%`;
-    ui.zoneBox.append(
-      h('div', { class: 'mask', style: `left:0;right:0;top:0;height:${pct(z.top)}` }),
-      h('div', { class: 'mask', style: `left:0;right:0;bottom:0;height:${pct(z.bottom)}` }),
-      h('div', { class: 'mask', style: `left:0;top:${pct(z.top)};bottom:${pct(z.bottom)};width:${pct(z.left)}` }),
-      h('div', { class: 'mask', style: `right:0;top:${pct(z.top)};bottom:${pct(z.bottom)};width:${pct(z.right)}` }),
-      h('div', { class: 'zlbl', text: `${z.name} UI 가림 영역 (대략값)` }));
-    toast(`세이프존: ${z.name}`);
-  }
-
-  function cycleGuide() {
-    guideMode = (guideMode + 1) % GUIDES.length;
-    if (!ui) return;
-    ui.guide.classList.toggle('on', !!guideMode);
-    ui.guideBox.style.display = guideMode ? '' : 'none';
-    if (guideMode && active && active.videoWidth / active.videoHeight <= GUIDES[guideMode].r + 0.01) toast('이미 세로·정방형 영상이라 의미가 적습니다');
-    else toast(guideMode ? `리프레임 가이드: ${GUIDES[guideMode].name} (드래그로 이동)` : '리프레임 가이드 끔');
   }
 
   function palette(v, k = 6) {
@@ -432,14 +430,6 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     return cents.map((c2, j) => ({ hex: hex(...c2), share: counts[j] / px.length })).filter((x) => x.share > 0.01).sort((a, b) => b.share - a.share);
   }
 
-  function pageUrlFor(v) {
-    if (/instagram\.com$/.test(HOST)) {
-      const a = v.closest('article, [role="dialog"], main')?.querySelector('a[href*="/reel/"], a[href*="/p/"]');
-      if (a) return a.href.split('?')[0];
-    }
-    return location.href;
-  }
-
   /* ───────── 팝업 ───────── */
   function togglePop(kind) { popKind = popKind === kind ? null : kind; renderPop(); wake(); }
   function closePop() { popKind = null; if (ui) ui.pop.style.display = 'none'; }
@@ -453,24 +443,7 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
     const v = active;
     if (!popKind || !v) return;
 
-    if (popKind === 'help') {
-      p.append(h('h4', { text: '단축키' }), h('code', { style: 'white-space:pre-wrap', text: HELP }));
-    }
-
-    if (popKind === 'cuts') {
-      const s = st(v);
-      p.append(h('h4', { text: '컷 리듬 (Alt+C로 컷 지점 찍기)' }));
-      if (!s.cuts.length) { p.append(h('p', { text: '영상을 보며 컷이 바뀔 때마다 Alt+C를 누르세요. 0.25x로 늦추면 정확합니다.' })); return; }
-      const { shots, avg, min, max } = cutStats(s.cuts);
-      p.append(h('p', { text: `샷 ${shots.length}개 · 평균 ${avg.toFixed(2)}s · 최단 ${min.toFixed(2)}s · 최장 ${max.toFixed(2)}s · 10초당 ${(shots.length / (s.cuts.at(-1) / 10)).toFixed(1)}컷` }));
-      const tbl = h('table');
-      const pts = [0, ...s.cuts];
-      shots.forEach((len, i) => tbl.append(h('tr', {}, h('td', { text: `#${i + 1}` }), h('td', { text: `${fmt(pts[i])} → ${fmt(pts[i + 1])}` }), h('td', { text: `${len.toFixed(2)}s` }))));
-      p.append(tbl, h('div', { class: 'row' },
-        rowBtn('표 복사', () => copy(['샷\t시작\t끝\t길이(s)', ...shots.map((len, i) => `${i + 1}\t${fmt(pts[i])}\t${fmt(pts[i + 1])}\t${len.toFixed(2)}`)].join('\n'), '스프레드시트에 붙여넣을 수 있게 복사했습니다')),
-        rowBtn('마지막 취소', () => { s.cuts.pop(); renderMarks(); renderPop(); }),
-        rowBtn('초기화', () => { s.cuts = []; renderMarks(); renderPop(); })));
-    }
+    if (popKind === 'help') p.append(h('h4', { text: '사용법' }), h('code', { text: HELP }));
 
     if (popKind === 'palette') {
       p.append(h('h4', { text: `이 프레임 팔레트 · ${fmt(v.currentTime)}` }));
@@ -494,13 +467,14 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
           rowBtn('⬇ 원본 파일 저장', () => GM_download({ url: src, name: `${baseName()}.mp4`, onerror: () => window.open(src, '_blank') })),
           rowBtn('주소 복사', () => copy(src))));
       } else {
-        p.append(h('p', { text: '스트리밍(조각) 방식이라 브라우저에서 바로 저장되지 않습니다. 아래 명령을 PC 터미널에서 실행하세요 (yt-dlp 설치 필요).' }));
         const cmd = `yt-dlp "${pageUrl}"`;
-        p.append(h('code', { text: cmd }), h('div', { class: 'row' }, rowBtn('명령 복사', () => copy(cmd))));
+        p.append(h('p', { text: '스트리밍(조각) 방식이라 브라우저에서 바로 저장되지 않습니다. PC 터미널에서 실행하세요 (yt-dlp 설치 필요).' }),
+          h('code', { text: cmd }), h('div', { class: 'row' }, rowBtn('명령 복사', () => copy(cmd))));
       }
-      if (streamUrls.size) {
-        p.append(h('p', { text: `감지된 스트림 주소 ${streamUrls.size}개 (m3u8/mpd):` }));
-        [...streamUrls].slice(-3).forEach((u) => {
+      const streams = [...new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((u) => /\.(m3u8|mpd)(\?|$)/i.test(u)))];
+      if (streams.length) {
+        p.append(h('p', { text: `감지된 스트림 주소 ${streams.length}개 (m3u8/mpd):` }));
+        streams.slice(-3).forEach((u) => {
           const ff = `ffmpeg -headers "Referer: ${location.origin}/" -i "${u}" -c copy "${baseName()}.mp4"`;
           p.append(h('code', { text: u }), h('div', { class: 'row' }, rowBtn('ffmpeg 명령 복사', () => copy(ff)), rowBtn('yt-dlp 명령 복사', () => copy(`yt-dlp --referer "${location.href}" "${u}"`))));
         });
@@ -508,43 +482,51 @@ Alt+9      리프레임 가이드 (9:16→4:5→1:1→끔, 드래그로 이동)
       if (v.poster) p.append(h('div', { class: 'row' }, rowBtn('🖼 포스터 이미지 열기', () => window.open(v.poster, '_blank'))));
       const yt = IS_YT && new URLSearchParams(location.search).get('v');
       if (yt) p.append(h('div', { class: 'row' }, rowBtn('🖼 최고화질 썸네일', () => window.open(`https://i.ytimg.com/vi/${yt}/maxresdefault.jpg`, '_blank'))));
-      p.append(h('p', { style: 'font-size:11px;opacity:.7', text: 'DRM이 걸린 영상(넷플릭스 등 유료 OTT)은 어떤 방법으로도 저장되지 않습니다. 저작권·약관 판단은 사용자 몫입니다.' }));
+      p.append(h('p', { style: 'font-size:11px;opacity:.7', text: 'DRM 영상(넷플릭스 등)은 어떤 방법으로도 저장되지 않습니다. 저작권·약관 판단은 사용자 몫입니다.' }));
     }
   }
 
   /* ───────── 입력 ───────── */
+  const VIDEOS = document.getElementsByTagName('video'); // 살아있는 목록: 길이 확인 비용 ≈ 0
   let lastMove = -Infinity;
   document.addEventListener('pointermove', (e) => {
+    if (!VIDEOS.length) return; // 영상 없는 페이지는 즉시 종료
     const now = performance.now();
-    if (now - lastMove < 90) return;
+    if (now - lastMove < 100) return;
     lastMove = now;
     if (hostEl && e.composedPath().includes(hostEl)) { wake(); return; }
     let v = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.tagName === 'VIDEO');
     if (!v) { // pointer-events:none 영상 대비
-      v = [...document.querySelectorAll('video')].find((x) => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      v = [...VIDEOS].find((x) => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
     }
-    if (v && v.getBoundingClientRect().width >= 160) { setActive(v); wake(); }
+    if (v && isMainVideo(v)) { setActive(v); wake(); }
   }, { capture: true, passive: true });
 
   function target() {
-    if (active?.isConnected) return active;
-    const vids = [...document.querySelectorAll('video')].filter((v) => { const r = v.getBoundingClientRect(); return r.width >= 160 && r.bottom > 0 && r.top < innerHeight; });
+    if (active?.isConnected && performance.now() - lastPointerIn < 15000) return active;
+    const vids = [...VIDEOS].filter((v) => { const r = v.getBoundingClientRect(); return isMainVideo(v) && r.bottom > 0 && r.top < innerHeight; });
     const v = vids.find((x) => !x.paused) || vids.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
     if (v) setActive(v);
     return v || null;
   }
 
   window.addEventListener('keydown', (e) => {
-    if (isTyping(e) || e.ctrlKey || e.metaKey) return;
+    const t = e.composedPath()[0];
+    if (hostEl && e.composedPath().includes(hostEl)) { // 배속 입력 중: 사이트 단축키 차단, 글자 입력은 그대로
+      e.stopImmediatePropagation();
+      if (ui?.editing && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); ui.editDone(e.key === 'Enter'); }
+      return;
+    }
+    if (!VIDEOS.length || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || e.ctrlKey || e.metaKey) return;
     const plain = !e.altKey && !e.shiftKey;
     const alt = e.altKey && !e.shiftKey;
     const keys = plain ? ['BracketLeft', 'BracketRight', 'Backslash', ...(IS_YT ? [] : ['Comma', 'Period'])]
-      : alt ? ['KeyS', 'KeyC', 'KeyA', 'KeyB', 'KeyL', 'KeyG', 'Digit9'] : [];
+      : alt ? ['KeyS', 'KeyA', 'KeyB', 'KeyL'] : [];
     if (!keys.includes(e.code)) return;
     const v = target();
     if (!v) return;
     e.preventDefault(); e.stopImmediatePropagation(); wake();
     if (plain) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), Backslash: () => setSpeed(v, 1), Comma: () => step(v, -1), Period: () => step(v, 1) })[e.code]();
-    else ({ KeyS: () => snapshot(v), KeyC: () => markCut(v), KeyA: () => setA(v), KeyB: () => setB(v), KeyL: () => clearLoop(v), KeyG: cycleZone, Digit9: cycleGuide })[e.code]();
+    else ({ KeyS: () => snapshot(v), KeyA: () => setA(v), KeyB: () => setB(v), KeyL: () => clearLoop(v) })[e.code]();
   }, true);
 })();
