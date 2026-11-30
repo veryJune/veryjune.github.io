@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.2.0
+// @version      2.3.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -37,7 +37,9 @@
 
 툴바
   배속 숫자   클릭해서 직접 입력 · 휠로 0.05 단위 · 우클릭 1.0x
-  📌          툴바 고정 + 전체 기능 펼치기 (−/+ 길게 누르기, 캡처 등)
+  📌          툴바 고정 + 전체 기능 (−/+ 길게 누르기, 캡처, 프레임, 반복…)
+  ▶ / ❚❚     탐색바 왼쪽 재생·일시정지 (인스타·틱톡 등)
+  Space      위 사이트에서 영상 위에 마우스가 있을 때 재생·일시정지
 
 단축키
   [  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x )
@@ -88,6 +90,8 @@
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.8-1.1 1.6v.5M12 17h.01',
     more: 'M6 12h.01M12 12h.01M18 12h.01',
+    play: 'M8 5.5l11 6.5-11 6.5z',
+    pause: 'M8.5 5.5v13M15.5 5.5v13',
   };
   const icon = (name) => {
     const NS = 'http://www.w3.org/2000/svg';
@@ -124,8 +128,9 @@
   .bar:hover,.pinned .bar{background:rgba(16,16,18,.74);box-shadow:0 8px 28px rgba(0,0,0,.35)}
   .idle .bar,.idle .scrub{opacity:0;transform:translateY(-3px);pointer-events:none}
   .main{display:flex;align-items:center;gap:1px}
+  .main .px{display:none} .pinned .main .px{display:inline-flex}
   .full{display:none;align-items:center;gap:1px;flex-wrap:wrap;justify-content:flex-end}
-  /* 펼치면 둘째 줄: 첫 줄(배속·캡처·고정)은 위치가 그대로라 손이 헤매지 않음 */
+  /* 고정하면 첫 줄에 −/+/캡처가 붙고, 둘째 줄에 나머지 */
   .pinned .full{display:flex;margin-top:2px;padding-top:3px;border-top:1px solid rgba(255,255,255,.1)}
   button{all:unset;cursor:pointer;height:26px;min-width:26px;padding:0 5px;box-sizing:border-box;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;color:inherit;opacity:.88}
   button:hover{background:rgba(255,255,255,.14);opacity:1}
@@ -135,16 +140,18 @@
   .spd{min-width:46px;padding:0 4px;font-variant-numeric:tabular-nums;font-weight:600;cursor:ns-resize}
   .spdin{all:unset;box-sizing:border-box;width:46px;height:24px;padding:0 4px;border-radius:7px;background:#fff;color:#111;text-align:center;font:600 12px ui-monospace,Consolas,monospace}
   .ab{font-weight:700;font-size:11.5px}
-  .status{position:absolute;top:10px;left:10px;padding:4px 8px;border-radius:7px;background:rgba(16,16,18,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  .status{position:absolute;bottom:44px;left:12px;padding:4px 8px;border-radius:7px;background:rgba(16,16,18,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
     font-variant-numeric:tabular-nums;font-size:11px;white-space:pre;opacity:0;transition:opacity .2s}
   .status.show{opacity:1}
-  .scrub{position:absolute;left:12px;right:58px;bottom:6px;height:16px;display:none;align-items:center;pointer-events:auto;cursor:pointer;transition:opacity .2s}
+  .scrub{position:absolute;left:6px;right:58px;bottom:4px;height:24px;display:none;align-items:center;gap:6px;pointer-events:auto;cursor:pointer;transition:opacity .2s}
+  .scrub .play{width:24px;height:24px;min-width:24px;padding:0;border-radius:50%;background:rgba(16,16,18,.45);opacity:1}
+  .scrub .play svg{width:13px;height:13px;fill:currentColor;stroke-width:1.6}
   .scrub.show{display:flex}
   .track{position:relative;flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.32);transition:height .12s}
   .scrub:hover .track{height:6px}
   .fill{position:absolute;inset:0 auto 0 0;border-radius:3px;background:#fff}
   .abm{position:absolute;top:-1px;bottom:-1px;border-radius:2px;background:rgba(10,132,255,.65)}
-  .time{position:absolute;left:0;bottom:16px;font-size:10.5px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;opacity:.9}
+  .time{position:absolute;left:30px;bottom:20px;font-size:10.5px;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;opacity:.9}
   .tip{position:absolute;bottom:18px;transform:translateX(-50%);padding:2px 6px;border-radius:5px;background:rgba(16,16,18,.88);font-size:10.5px;font-variant-numeric:tabular-nums;display:none;white-space:nowrap}
   .pop{position:absolute;top:44px;right:8px;width:min(300px,calc(100% - 16px));max-height:calc(100% - 60px);overflow:auto;box-sizing:border-box;padding:12px;border-radius:12px;
     background:rgba(24,24,27,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 40px rgba(0,0,0,.5);pointer-events:auto;line-height:1.5}
@@ -157,8 +164,8 @@
   .sw button{height:auto;padding:0;flex-direction:column;gap:0;overflow:hidden;border:1px solid rgba(255,255,255,.12)}
   .sw i{display:block;width:100%;height:40px}
   .sw span{padding:4px 0;font:11px ui-monospace,Consolas,monospace}
-  .toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:7px 13px;border-radius:999px;background:rgba(16,16,18,.82);white-space:nowrap;animation:fade .18s}
-  @keyframes fade{from{opacity:0;transform:translate(-50%,-46%)}}
+  .toast{position:absolute;right:8px;padding:4px 9px;border-radius:7px;background:rgba(16,16,18,.78);font-size:11px;white-space:nowrap;animation:fade .15s}
+  @keyframes fade{from{opacity:0;transform:translateY(-3px)}}
   `;
 
   const ST = new WeakMap();
@@ -211,10 +218,10 @@
     ui.A = btn('A', '반복 시작점 (Alt+A)', () => setA(active), 'ab');
     ui.B = btn('B', '반복 끝점 (Alt+B)', () => setB(active), 'ab');
     ui.pin = btn('pin', '툴바 고정 + 전체 기능', togglePin);
+    const minus = holdBtn('minus', '배속 -0.1 (길게 누르면 계속)', -0.1), plus = holdBtn('plus', '배속 +0.1 (길게 누르면 계속)', 0.1);
+    const cam = btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active));
+    [minus, plus, cam].forEach((b) => b.classList.add('px'));
     ui.full = h('div', { class: 'full' },
-      holdBtn('minus', '배속 -0.1 (길게 누르면 계속)', -0.1), holdBtn('plus', '배속 +0.1 (길게 누르면 계속)', 0.1),
-      btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active)),
-      h('span', { class: 'sep' }),
       btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1)),
       h('span', { class: 'sep' }),
       ui.A, ui.B, btn('loop', '반복 해제 (Alt+L)', () => clearLoop(active)),
@@ -223,7 +230,7 @@
       btn('download', '다운로드', () => togglePop('download')),
       btn('help', '사용법', () => togglePop('help')));
     ui.bar = h('div', { class: 'bar' },
-      h('div', { class: 'main' }, ui.spd, ui.pin),
+      h('div', { class: 'main' }, minus, ui.spd, plus, cam, ui.pin),
       ui.full);
 
     ui.status = h('div', { class: 'status' });
@@ -232,10 +239,12 @@
     ui.track = h('div', { class: 'track' }, ui.marks, ui.fill);
     ui.tip = h('div', { class: 'tip' });
     ui.time = h('span', { class: 'time' });
-    ui.scrub = h('div', { class: 'scrub' }, ui.track, ui.time, ui.tip);
+    ui.play = h('button', { class: 'play', title: '재생 / 일시정지 (영상 위에서 Space)' }, icon('pause'));
+    ui.play.addEventListener('pointerdown', (e) => e.stopPropagation()); // 탐색바 이동으로 번지지 않게
+    ui.play.addEventListener('click', (e) => { e.stopPropagation(); togglePlay(active); });
+    ui.scrub = h('div', { class: 'scrub' }, ui.play, ui.track, ui.time, ui.tip);
     ui.pop = h('div', { class: 'pop', style: 'display:none' });
     ui.wrap = h('div', { class: `wrap idle ${CFG.pinned ? 'pinned' : ''}` }, ui.status, ui.bar, ui.scrub, ui.pop);
-    if (/(^|\.)instagram\.com$/.test(location.hostname)) { ui.bar.style.top = '58px'; ui.pop.style.top = '98px'; ui.status.style.top = '58px'; }
     ui.pin.classList.toggle('on', CFG.pinned);
     root.append(ui.wrap);
 
@@ -264,10 +273,30 @@
   }
   document.addEventListener('fullscreenchange', attach);
 
+  // 영상 위 오른쪽 위에 사이트 버튼(프로필 줄의 ···, 임베드 공유 버튼 등)이 겹쳐 있으면 그 아래로 툴바를 내림
+  let insetAt = 0;
+  function placeBar(force) {
+    if (!ui || !active || (!force && performance.now() - insetAt < 800)) return;
+    insetAt = performance.now();
+    const r = active.getBoundingClientRect();
+    let bottom = 0;
+    for (const dx of [22, 60, 100]) {
+      const x = r.right - dx, y = r.top + 22;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+      for (const el of document.elementsFromPoint(x, y)) {
+        if (el === hostEl || el === active || el.contains(active)) continue;
+        const hit = el.closest('a,button,[role="button"]');
+        if (hit && !hit.contains(active)) { bottom = Math.max(bottom, hit.getBoundingClientRect().bottom - r.top); break; }
+      }
+    }
+    const top = bottom > 0 && bottom < r.height * 0.4 ? Math.round(bottom + 6) : 8;
+    ui.bar.style.top = `${top}px`;
+  }
+
   function setActive(v) {
     if (v === active) return;
     active = v;
-    mount(); attach(); closePop();
+    mount(); attach(); closePop(); placeBar(true);
     fitCache = getComputedStyle(v).objectFit;
     ui.scrub.classList.toggle('show', CFG.scrubber && !NATIVE_SCRUB && !v.controls);
     if (!v.__vrtLoop) {
@@ -281,6 +310,7 @@
     if (!ui) return;
     lastPointerIn = performance.now();
     ui.wrap.classList.remove('idle');
+    placeBar();
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { if (!popKind && !dragging && !ui.editing) ui.wrap.classList.add('idle'); }, 1800);
     startTick();
@@ -292,7 +322,6 @@
     ui.wrap.classList.toggle('pinned', CFG.pinned);
     ui.pin.classList.toggle('on', CFG.pinned);
     if (!CFG.pinned) closePop();
-    toast(CFG.pinned ? '툴바 고정 · 전체 기능' : '미니 툴바');
   }
 
   // 화면 갱신 루프는 HUD가 보이는 동안만 돈다 (숨으면 즉시 정지)
@@ -313,6 +342,8 @@
     if (!ui.editing) ui.spd.textContent = `${v.playbackRate.toFixed(2)}x`;
     ui.fill.style.width = d ? `${(v.currentTime / d) * 100}%` : '0';
     ui.time.textContent = `${fmt(v.currentTime)} / ${fmt(d)}`;
+    const want = v.paused ? ICON.play : ICON.pause, path = ui.play.querySelector('path');
+    if (path.getAttribute('d') !== want) path.setAttribute('d', want);
     if (s.a != null && s.b != null && v.currentTime >= s.b) v.currentTime = s.a;
     const lines = (s.a != null || s.b != null) ? `⟲ ${s.a != null ? fmt(s.a) : '…'} → ${s.b != null ? fmt(s.b) : '…'}` : '';
     ui.status.textContent = lines;
@@ -332,8 +363,9 @@
     if (!ui) return;
     ui.wrap.querySelector('.toast')?.remove();
     const t = h('div', { class: 'toast', text: msg });
+    t.style.top = `${ui.bar.offsetTop + ui.bar.offsetHeight + 6}px`; // 툴바 바로 아래
     ui.wrap.append(t);
-    setTimeout(() => t.remove(), 1100);
+    setTimeout(() => t.remove(), 1200);
   }
 
   /* ───────── 동작 ───────── */
@@ -341,9 +373,10 @@
     if (!v) return;
     v.playbackRate = clamp(Math.round(r * 100) / 100, 0.1, 16);
     if (ui && !ui.editing) ui.spd.textContent = `${v.playbackRate.toFixed(2)}x`;
-    if (!quiet) toast(`${v.playbackRate.toFixed(2)}x`);
+    if (!quiet && !ui) toast(`${v.playbackRate.toFixed(2)}x`);
   }
   function speed(v, d, quiet) { if (v) setSpeed(v, v.playbackRate + d, quiet); }
+  function togglePlay(v) { if (!v) return; v.paused ? v.play().catch(() => {}) : v.pause(); }
   function step(v, dir) { if (!v) return; v.pause(); v.currentTime = clamp(v.currentTime + dir / CFG.fps, 0, v.duration || 1e9); }
 
   function editSpeed() {
@@ -432,6 +465,7 @@
     const p = ui.pop;
     p.replaceChildren();
     p.style.display = popKind ? '' : 'none';
+    p.style.top = `${ui.bar.offsetTop + ui.bar.offsetHeight + 6}px`;
     const v = active;
     if (!popKind || !v) return;
 
@@ -480,9 +514,11 @@
 
   /* ───────── 입력 ───────── */
   const VIDEOS = document.getElementsByTagName('video'); // 살아있는 목록: 길이 확인 비용 ≈ 0
-  let lastMove = -Infinity;
+  let lastMove = -Infinity, px = -1, py = -1;
+  const pointerOver = (v) => { const r = v.getBoundingClientRect(); return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom; };
   document.addEventListener('pointermove', (e) => {
     if (!VIDEOS.length) return; // 영상 없는 페이지는 즉시 종료
+    px = e.clientX; py = e.clientY;
     const now = performance.now();
     if (now - lastMove < 100) return;
     lastMove = now;
@@ -512,6 +548,10 @@
     if (!VIDEOS.length || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || e.ctrlKey || e.metaKey) return;
     const plain = !e.altKey && !e.shiftKey;
     const alt = e.altKey && !e.shiftKey;
+    // 탐색바를 붙인 사이트(인스타 등)는 영상 위에 마우스가 있을 때 Space = 재생/일시정지 (원래는 페이지가 넘어감)
+    if (plain && e.code === 'Space' && active && ui?.scrub.classList.contains('show') && pointerOver(active)) {
+      e.preventDefault(); e.stopImmediatePropagation(); togglePlay(active); wake(); return;
+    }
     const keys = plain ? ['BracketLeft', 'BracketRight', 'Backslash', ...(IS_YT ? [] : ['Comma', 'Period'])]
       : alt ? ['KeyS', 'KeyA', 'KeyB', 'KeyL'] : [];
     if (!keys.includes(e.code)) return;
