@@ -1,6 +1,6 @@
 # Userscripts
 
-Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼개지 않고 **쓰는 상황별로 5개**로 묶었습니다. 설치 링크를 크롬에서 열면 Tampermonkey 설치 화면이 뜹니다. 이 저장소의 main 브랜치에 수정본을 올리고 `@version`을 올리면 모든 PC에 자동 업데이트됩니다.
+Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼개지 않고 **쓰는 상황별로 4개**로 묶었습니다. 설치 링크를 크롬에서 열면 Tampermonkey 설치 화면이 뜹니다. 이 저장소의 main 브랜치에 수정본을 올리고 `@version`을 올리면 모든 PC에 자동 업데이트됩니다.
 
 | 스크립트 | 상황 | 묶은 기능 | 설치 |
 |---|---|---|---|
@@ -8,7 +8,6 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 | 페이지 에셋 인스펙터 | 이미지·디자인 수집 (모든 사이트) | 오른쪽 위 플로팅 아이콘, 페이지 미디어 일괄 수집(크기 슬라이더 필터)·원본 화질 저장, Alt+클릭 이미지 뚫기, 우클릭 해제(사이트별), 스포이드, 페이지 팔레트·CSS 색 변수, 글꼴 검사, 사용 폰트 목록 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/asset-inspector.user.js) |
 | 쇼핑 실단가 계산기 | 쇼핑몰 | 상품명 수량 해석(500g×3개, 1L 24펫, 2+1, 100매×10팩…) → 100g·100ml·개당 배지, 목록 최저~5위 표시, 쿠폰·적립액 제외, 사이트 표기 단가와 교차 검증(⚠), 배지 클릭=계산 근거 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/unit-price.user.js) |
 | 네이버 블로그 리더 | 네이버 블로그 | iframe 벗기기, 본문만 보기, 텍스트·이미지 링크 복사, 이미지 전체 저장, 복사 제한 해제 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/naver-blog-reader.user.js) |
-| 방해 요소 클리너 | 팝업·배너가 귀찮을 때 (모든 사이트) | `Alt+X`로 쿠키 동의 거절, 구독·가입 유도 모달, 앱 설치 배너, 화면 덮는 오버레이 제거 + 스크롤 잠금·흐림 해제. 고른 사이트만 자동 실행 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/annoyance-cleaner.user.js) |
 
 ## 처음 한 번
 1. `chrome://extensions` → Tampermonkey **세부정보** → **사용자 스크립트 허용** 켜기 (Chrome 138+)
@@ -31,8 +30,6 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 | 실단가 | `Alt+U` | 드래그한 상품명·가격으로 계산 |
 | 실단가 | 배지 클릭 | 계산 근거 보기 + 오류 신고용 복사 |
 | 블로그 | `Alt+R` / `Esc` | 리더 열기·닫기 / 원문 |
-| 클리너 | `Alt+X` | 방해 요소 걷어내기 (되돌리기 = 새로고침) |
-| 클리너 | 메뉴 "이 사이트는 자동으로" | 그 사이트는 열 때마다 자동 실행 (늦게 뜨는 팝업 대비 4번 확인 후 종료) |
 
 각 스크립트는 Tampermonkey 아이콘 메뉴에서 사이트별 끄기·옵션 변경이 됩니다.
 
@@ -53,9 +50,8 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 
 `yt-dlp`, `gallery-dl`, `ffmpeg`는 PC에 한 번 설치하면 됩니다(윈도우: `winget install yt-dlp.yt-dlp Gyan.FFmpeg`, `pip install gallery-dl`). 저작권·약관 판단은 사용자 몫입니다.
 
-## 방해 요소: 클리너와 uBlock Origin Lite 같이 쓰기
-- **uBlock Origin Lite**(크롬 웹스토어) → 설정 → 필터 목록에서 **Annoyances** 계열(쿠키 알림·오버레이·기타 방해 요소)을 켜면, 수천 개 사이트의 팝업을 브라우저가 미리 막아 줍니다. 상시 차단은 이쪽이 가장 가볍습니다.
-- 클리너는 거기서 놓친 것(국내 사이트 앱 배너, 스크롤 잠금 등)을 `Alt+X` 한 번으로 정리하는 보조 도구입니다.
+## 방해 요소 (쿠키 팝업·구독 모달·앱 배너)
+- **uBlock Origin Lite**(크롬 웹스토어) 설치 → 설정 → 필터 목록에서 **Annoyances** 계열(쿠키 알림·오버레이·기타 방해 요소)을 켜세요. 브라우저가 미리 막는 방식이라 가장 가볍습니다.
 
 ## 가볍고 안정적으로 쓰기
 - 모든 사이트용 스크립트(영상 툴킷·에셋 인스펙터)는 페이지마다 이벤트 감지만 걸어 두고, 영상이 있거나 패널을 열 때만 실제 동작합니다.
