@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.3.0
+// @version      1.4.0
 // @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
@@ -37,6 +37,7 @@ Alt 누른 채 이미지 위   최대 해상도 전체 화면 미리보기 (Alt 
 Alt+클릭     라이트박스 (투명 막·배경 이미지까지)
              휠: 커서 지점 확대·축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 ↔ 100%
              ← → 또는 화면 좌우 가장자리 클릭: 이전·다음 (본문 이미지끼리)
+             하단 썸네일 줄: 클릭으로 바로 이동, 휠로 가로 스크롤 (툴바 버튼으로 켜고 끄기)
              F 맞춤 · 1 100% · R 회전 · H 반전 · Esc/바깥 클릭 닫기
              유튜브 썸네일(재생 미리보기 중이어도)은 최고화질 썸네일로
 Alt+K        스포이드 (화면 어디서나 색 추출)
@@ -323,6 +324,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     image: 'M4 5h16v14H4zM4 15l5-5 5 5M13 13l2-2 5 5M15.5 8.5h.01',
     left: 'M15 5l-7 7 7 7',
     minus: 'M5 12h14',
+    strip: 'M3 6h18v12H3zM8 6v12M16 6v12',
     plus: 'M12 5v14M5 12h14',
     right: 'M9 5l7 7-7 7',
     rotate: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
@@ -462,6 +464,14 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   .vbar .info .l2{display:flex;gap:8px;margin-top:2px;font-size:11.5px;color:#a1a1aa;font-variant-numeric:tabular-nums}
   .vbar .badge{padding:1px 7px;border-radius:999px;font-size:11px;font-weight:650;background:rgba(255,255,255,.12);color:#d4d4d8}
   .vbar .badge:empty{display:none} .vbar .badge.ok{background:rgba(48,209,88,.2);color:#4ade80}
+  .vstrip{position:absolute;left:14px;right:14px;bottom:82px;width:fit-content;max-width:calc(100% - 28px);margin:0 auto;display:none;gap:6px;padding:6px;border-radius:14px;overflow-x:auto;
+    background:rgba(30,30,33,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+  .has-strip .vstrip{display:flex}
+  .vstrip .st{flex:none;width:76px;height:54px;padding:0;border-radius:8px;overflow:hidden;opacity:.5;border:2px solid transparent;background:#111;transition:opacity .12s,border-color .12s}
+  .vstrip .st img{width:100%;height:100%;object-fit:cover;display:block}
+  .vstrip .st:hover{opacity:.9} .vstrip .st.on{opacity:1;border-color:#0a84ff}
+  .vbar button.on{background:rgba(10,132,255,.25);color:#7cc0ff}
+  .has-strip .vzone{bottom:160px}
   .vzone{position:absolute;top:70px;bottom:90px;width:96px;display:flex;align-items:center;justify-content:center;cursor:pointer}
   .vzone.l{left:0} .vzone.r{right:0}
   .vzone .arrow{width:52px;height:84px;border-radius:16px;display:grid;place-items:center;color:#fff;background:rgba(30,30,33,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
@@ -896,7 +906,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     closeLightbox();
     fab?.remove(); // 보는 동안 플로팅 아이콘 숨김
     const S = { items, i: index, w: 1, h: 1, s: 1, cx: 0, cy: 0, rot: 0, flip: 1, fit: 1, best: null, token: 0 };
-    const stageH = () => innerHeight - 76;
+    const stageH = () => innerHeight - 76 - (lb?.root.classList.contains('has-strip') ? 76 : 0);
     const img = h('img', { class: 'main', alt: '', draggable: 'false' });
     const loading = h('div', { class: 'vload', text: '원본 찾는 중…' });
     const res = h('b');
@@ -910,20 +920,48 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     const zoneR = h('div', { class: 'vzone r', title: '다음 (→)' }, h('span', { class: 'arrow' }, icon('right', 26)));
     zoneL.addEventListener('click', (e) => { e.stopPropagation(); nav(-1); });
     zoneR.addEventListener('click', (e) => { e.stopPropagation(); nav(1); });
+    // 하단 썸네일 줄: 클릭으로 바로 이동, 휠은 가로 스크롤
+    const strip = h('div', { class: 'vstrip' });
+    const thumbOf = (it) => {
+      if (it.thumb) return it.thumb;
+      const el = it.el || it;
+      const im = el.tagName === 'IMG' ? el : el.querySelector?.('img');
+      if (im) return im.getAttribute('data-lazy-src') || im.getAttribute('data-src') || im.currentSrc || im.src;
+      return (getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/) || [])[1] || '';
+    };
+    strip.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); strip.scrollLeft += e.deltaY + e.deltaX; }, { passive: false });
+    const stripBtn = ib('strip', '', () => {
+      const on = !root2.classList.contains('has-strip');
+      GM_setValue('strip', on);
+      root2.classList.toggle('has-strip', on);
+      stripBtn.classList.toggle('on', on);
+      fitView(); markStrip();
+    }, 'icon', '썸네일 줄 켜기/끄기');
+    function markStrip() {
+      [...strip.children].forEach((b, j) => b.classList.toggle('on', j === S.i));
+      strip.children[S.i]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
     const grp = (...k) => h('div', { class: 'grp' }, ...k);
     const bar = h('div', { class: 'vbar' },
       grp(h('div', { class: 'info' }, h('div', { class: 'l1' }, res, badge), h('div', { class: 'l2' }, fmtTxt, count))),
       grp(ib('minus', '', () => lb.zoomCenter(0.8), 'icon', '축소 (-)'), zoomTxt, ib('plus', '', () => lb.zoomCenter(1.25), 'icon', '확대 (+)'),
         ib('fit', '', () => fitView(), 'icon', '화면 맞춤 (F)'), h('button', { class: 'txt', title: '실제 크기 100% (1)', onclick: (e) => { e.stopPropagation(); lb.oneToOne(); } }, '1:1')),
-      grp(ib('rotate', '', () => lb.rotate(), 'icon', '90° 회전 (R)'), ib('flip', '', () => lb.flip(), 'icon', '좌우 반전 (H)')),
+      grp(ib('rotate', '', () => lb.rotate(), 'icon', '90° 회전 (R)'), ib('flip', '', () => lb.flip(), 'icon', '좌우 반전 (H)'), ...(items.length > 1 ? [stripBtn] : [])),
       grp(ib('download', '저장', () => { if (S.best) download({ url: S.best.url, type: 'img' }, S.i).then(() => toast('저장 시작')); }, 'pri', '원본 저장'),
         ib('copy', '', () => S.best && copy(S.best.url, '이미지 링크 복사'), 'icon', '링크 복사'),
         ib('open', '', () => S.best && window.open(S.best.url, '_blank'), 'icon', '새 탭에서 열기')));
     zoomTxt.addEventListener('click', (e) => { e.stopPropagation(); Math.abs(S.s - S.fit) < 1e-3 && S.fit < 1 ? lb.oneToOne() : fitView(); });
     const xBtn = ib('close', '', () => closeLightbox(), 'vx', '닫기 (Esc)');
-    const root2 = h('div', { class: 'vw lb' }, img, loading, zoneL, zoneR, xBtn, bar);
+    const root2 = h('div', { class: 'vw lb' }, img, loading, zoneL, zoneR, xBtn, strip, bar);
     lb = { root: root2, S };
     wrap.append(root2);
+    if (items.length > 1) {
+      strip.append(...items.map((it, j) => h('button', { class: 'st', title: `${j + 1} / ${items.length}`, onclick: (e) => { e.stopPropagation(); show(j); } },
+        h('img', { src: thumbOf(it), loading: 'lazy', alt: '' }))));
+      const on = GM_getValue('strip', true);
+      root2.classList.toggle('has-strip', on);
+      stripBtn.classList.toggle('on', on);
+    }
 
     const fitScale = () => {
       const [rw, rh] = S.rot % 180 ? [S.h, S.w] : [S.w, S.h];
@@ -957,6 +995,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       S.items[i] = entry;
       S.best = entry.best || null;
       count.textContent = S.items.length > 1 ? `${i + 1} / ${S.items.length}` : '';
+      markStrip();
       zoneL.style.display = zoneR.style.display = S.items.length > 1 ? '' : 'none';
       // 1) 지금 보이는 이미지를 "표시 크기"로 먼저 띄우고 2) 원본을 찾으면 같은 화면 크기로 교체
       if (!S.best && entry.thumb) {
