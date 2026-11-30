@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.2.0
+// @version      1.3.0
 // @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
@@ -36,7 +36,9 @@ Alt+I        패널 열기/닫기 (미디어 · 컬러 · 폰트)
 Alt 누른 채 이미지 위   최대 해상도 전체 화면 미리보기 (Alt 떼면 닫힘)
 Alt+클릭     라이트박스 (투명 막·배경 이미지까지)
              휠: 커서 지점 확대·축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 ↔ 100%
-             ← →: 이전·다음 이미지 · F 맞춤 · 1 100% · R 회전 · H 반전 · Esc/바깥 클릭 닫기
+             ← → 또는 화면 좌우 가장자리 클릭: 이전·다음 (본문 이미지끼리)
+             F 맞춤 · 1 100% · R 회전 · H 반전 · Esc/바깥 클릭 닫기
+             유튜브 썸네일(재생 미리보기 중이어도)은 최고화질 썸네일로
 Alt+K        스포이드 (화면 어디서나 색 추출)
 Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
 
@@ -320,6 +322,8 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     type: 'M4 7V5h16v2M9 19h6M12 5v14',
     image: 'M4 5h16v14H4zM4 15l5-5 5 5M13 13l2-2 5 5M15.5 8.5h.01',
     left: 'M15 5l-7 7 7 7',
+    minus: 'M5 12h14',
+    plus: 'M12 5v14M5 12h14',
     right: 'M9 5l7 7-7 7',
     rotate: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
     flip: 'M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z',
@@ -443,16 +447,28 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   .vw.lb img.main{cursor:grab} .vw.lb img.main.drag{cursor:grabbing} .vw img.main.pixel{image-rendering:pixelated}
   .vcap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(28,28,30,.86);color:#f2f2f7;font-size:12.5px;white-space:nowrap}
   .vload{position:absolute;top:16px;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:rgba(28,28,30,.82);color:#e5e5ea;font-size:12px}
-  .vbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:14px;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;
-    background:rgba(28,28,30,.84);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);color:#f2f2f7}
-  .vbar button{background:transparent;color:#f2f2f7;height:30px;padding:0 9px} .vbar button.icon{width:30px;padding:0} .vbar button:hover{background:rgba(255,255,255,.13)}
-  .vbar .meta{padding:0 6px;font-size:12px;color:#c7c7cc;font-variant-numeric:tabular-nums;white-space:nowrap} .vbar .meta b{color:#fff} .vbar .ok{color:#30d158;font-weight:600}
-  .vbar .zoom{min-width:44px;text-align:center;color:#fff;font-weight:600}
-  .vbar .sep{width:1px;height:18px;background:rgba(255,255,255,.16);margin:0 3px}
-  .vnav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;padding:0;border-radius:12px;background:rgba(28,28,30,.55);color:#fff}
-  .vnav:hover{background:rgba(28,28,30,.85)} .vnav.l{left:14px} .vnav.r{right:14px}
-  .vx{position:absolute;top:14px;right:14px;width:38px;height:38px;padding:0;border-radius:50%;background:rgba(28,28,30,.75);color:#fff}
-  .vx:hover{background:rgba(28,28,30,.95)}
+  .vbar{position:absolute;left:14px;right:14px;bottom:14px;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:6px;padding:7px;border-radius:18px;max-width:calc(100% - 28px);flex-wrap:wrap;justify-content:center;
+    background:rgba(30,30,33,.86);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 18px 50px rgba(0,0,0,.45);color:#f2f2f7;font-size:13.5px}
+  .vbar .grp{display:flex;align-items:center;gap:2px;padding:0 4px;border-left:1px solid rgba(255,255,255,.1)} .vbar .grp:first-child{border-left:0}
+  .vbar button{height:38px;padding:0 12px;border-radius:11px;background:transparent;color:#f2f2f7;font-size:13.5px}
+  .vbar button.icon{width:38px;padding:0} .vbar button svg{width:19px;height:19px}
+  .vbar button:hover{background:rgba(255,255,255,.13)}
+  .vbar button.pri{background:#0a84ff;color:#fff;font-weight:600;margin-left:4px} .vbar button.pri:hover{background:#2b95ff}
+  .vbar button.zoom{min-width:64px;font-weight:650;font-variant-numeric:tabular-nums;background:rgba(255,255,255,.08)}
+  .vbar button.txt{font-weight:650;font-variant-numeric:tabular-nums}
+  .vbar .info{display:flex;flex-direction:column;padding:2px 10px 2px 8px;line-height:1.25;min-width:118px}
+  .vbar .info .l1{display:flex;align-items:center;gap:7px} .vbar .info b{font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+  .vbar .info .l2{display:flex;gap:8px;margin-top:2px;font-size:11.5px;color:#a1a1aa;font-variant-numeric:tabular-nums}
+  .vbar .badge{padding:1px 7px;border-radius:999px;font-size:11px;font-weight:650;background:rgba(255,255,255,.12);color:#d4d4d8}
+  .vbar .badge:empty{display:none} .vbar .badge.ok{background:rgba(48,209,88,.2);color:#4ade80}
+  .vzone{position:absolute;top:70px;bottom:90px;width:96px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .vzone.l{left:0} .vzone.r{right:0}
+  .vzone .arrow{width:52px;height:84px;border-radius:16px;display:grid;place-items:center;color:#fff;background:rgba(30,30,33,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.1);transition:background .15s,transform .15s}
+  .vzone:hover .arrow{background:rgba(30,30,33,.88);transform:scale(1.06)}
+  .vx{position:absolute;top:16px;right:16px;width:42px;height:42px;padding:0;border-radius:50%;background:rgba(30,30,33,.75);color:#fff;border:1px solid rgba(255,255,255,.12)}
+  .vx:hover{background:rgba(30,30,33,.95)} .vx svg{width:19px;height:19px}
   .hl{position:fixed;z-index:2147483645;pointer-events:none;border:2px solid #0a84ff;background:rgba(10,132,255,.08);border-radius:3px}
   .ftip{position:fixed;z-index:2147483647;pointer-events:none;width:280px;padding:11px 13px;border-radius:12px;background:rgba(22,22,24,.95);color:#f2f2f7;
     font:12px/1.55 -apple-system,"Pretendard","Malgun Gothic",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.35)}
@@ -620,7 +636,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
         ? ib('image', '', () => {
           const list = visibleItems().filter((x) => /^(img|bg|svg|canvas)$/.test(x.type));
           togglePanel(false);
-          openLightbox(list.map((x) => ({ sources: [x.orig, x.url].filter(Boolean), thumb: x.url, baseW: x.w })), Math.max(0, list.indexOf(it)));
+          openLightbox(list.map((x) => ({ sources: [x.orig, x.url].filter(Boolean), thumb: x.url, baseW: x.w, boxW: x.w, boxH: x.h })), Math.max(0, list.indexOf(it)));
         }, 'icon', '크게 보기 (라이트박스)')
         : ib('open', '', () => window.open(it.orig || it.url, '_blank'), 'icon', '새 탭에서 열기'),
       ib('copy', '', () => copy(it.orig || it.url), 'icon', '링크 복사')));
@@ -677,6 +693,23 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   /* ───────── 이미지 뷰어: Alt 호버 = 전체 화면 미리보기, Alt+클릭 = 라이트박스 ───────── */
   const IMG_EXT = /\.(jpe?g|png|webp|gif|avif|bmp)(\?|#|$)/i;
   const ZOOM_ATTRS = ['data-zoom-image', 'data-zoom-src', 'data-large', 'data-large-src', 'data-full', 'data-full-src', 'data-hires', 'data-original', 'data-src-large'];
+  const IS_YT_HOST = /(^|\.)youtube\.com$/.test(location.hostname);
+
+  // 링크가 유튜브 영상이면 영상 ID
+  const ytIdOf = (el) => {
+    const a = el.closest?.('a[href]');
+    if (!a) return null;
+    const m = a.href.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})/);
+    return m ? m[1] : null;
+  };
+
+  // 같은 이미지의 다른 크기 주소 (네이버: 원본 → w966 → 원래 주소)
+  const variants = (u) => {
+    const m = u.match(/^(https:\/\/[^?]*pstatic\.net\/[^?]+)\?type=(\w+)$/);
+    if (m) return [m[1], `${m[1]}?type=w966`, u];
+    const up = /^https?:/.test(u) ? upgrade(u) : null;
+    return up ? [up, u] : [u];
+  };
 
   // 요소 하나에서 고를 수 있는 이미지 주소를 "클 가능성이 높은 순"으로
   function sourcesOf(el) {
@@ -684,55 +717,92 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     const add = (u) => {
       if (!u) return;
       const a = u.startsWith('data:') ? u : abs(u);
-      if (!a || list.includes(a)) return;
-      const up = /^https?:/.test(a) ? upgrade(a) : null;
-      if (up && !list.includes(up)) list.push(up);
-      list.push(a);
+      if (!a) return;
+      for (const v of variants(a)) if (!list.includes(v)) list.push(v);
     };
+    const yt = ytIdOf(el);
+    if (yt) ['maxresdefault', 'sddefault', 'hqdefault'].forEach((n) => add(`https://i.ytimg.com/vi/${yt}/${n}.jpg`));
+    // 사이트 자체 뷰어가 쓰는 큰 이미지 (네이버 블로그 data-linkdata 등)
+    const ld = el.closest?.('[data-linkdata]');
+    if (ld) { try { const j = JSON.parse(ld.getAttribute('data-linkdata')); add(j.src || j.originalSrc || j.imgSrc); } catch (_) { /* noop */ } }
     const link = el.closest?.('a[href]');
     if (link && IMG_EXT.test(link.href)) add(link.href);          // 썸네일 → 원본 링크
     ZOOM_ATTRS.forEach((k) => add(el.getAttribute?.(k)));           // 쇼핑몰 확대 이미지
-    if (el.tagName === 'IMG') {
-      add(bestFromSrcset(el.srcset));
-      if (el.parentElement?.tagName === 'PICTURE') el.parentElement.querySelectorAll('source[srcset]').forEach((s) => add(bestFromSrcset(s.srcset)));
-      add(bestFromSrcset(el.getAttribute('data-srcset')));
-      add(el.getAttribute('data-src') || el.getAttribute('data-lazy-src'));
-      add(el.currentSrc || el.src);
+    const img = el.tagName === 'IMG' ? el : el.querySelector?.('img');
+    if (img) {
+      add(bestFromSrcset(img.srcset));
+      if (img.parentElement?.tagName === 'PICTURE') img.parentElement.querySelectorAll('source[srcset]').forEach((s) => add(bestFromSrcset(s.srcset)));
+      add(bestFromSrcset(img.getAttribute('data-srcset')));
+      add(img.getAttribute('data-src') || img.getAttribute('data-lazy-src'));
+      add(img.currentSrc || img.src);
     } else if (el.tagName === 'VIDEO') add(el.poster);
     else {
       const bg = getComputedStyle(el).backgroundImage;
       if (bg && bg.includes('url(')) for (const m of bg.matchAll(/url\(["']?(.*?)["']?\)/g)) add(m[1]);
     }
-    return list;
+    return list.filter((u) => !/blur|placeholder|spacer|blank\.gif/i.test(u) || list.length === 1);
   }
 
-  // 커서 지점의 이미지 요소 (투명 막 아래까지)
+  const okBox = (el) => { const r = el.getBoundingClientRect(); return r.width >= 40 && r.height >= 40 && !el.closest('[data-pai],[data-vrt]'); };
+  const hasBg = (el) => { const bg = getComputedStyle(el).backgroundImage; return /url\(/.test(bg) && !/gradient/.test(bg); };
+
+  // 커서 지점의 이미지 요소 (투명 막·유튜브 호버 미리보기 아래까지)
   function imageElAt(x, y) {
     const els = [...document.elementsFromPoint(x, y)];
     document.querySelectorAll('img').forEach((el) => { const r = el.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && !els.includes(el)) els.push(el); });
-    const ok = (el) => { const r = el.getBoundingClientRect(); return r.width >= 40 && r.height >= 40 && !el.closest('[data-pai],[data-vrt]'); };
-    return els.find((el) => el.tagName === 'IMG' && (el.currentSrc || el.src) && ok(el))
-      || els.find((el) => el.tagName === 'VIDEO' && el.poster && ok(el))
-      || els.find((el) => el !== document.documentElement && el !== document.body && ok(el) && /url\(/.test(getComputedStyle(el).backgroundImage) && !/gradient/.test(getComputedStyle(el).backgroundImage));
+    if (IS_YT_HOST) { // 썸네일 위에서 재생되는 미리보기 영상 대신, 그 아래 영상 링크의 썸네일을 씀
+      const a = els.map((el) => el.closest?.('a[href*="watch?v="], a[href*="/shorts/"]')).find((x) => x && okBox(x));
+      if (a) return a;
+    }
+    return els.find((el) => el.tagName === 'IMG' && (el.currentSrc || el.src) && okBox(el))
+      || els.find((el) => el.tagName === 'VIDEO' && el.poster && okBox(el))
+      || els.find((el) => el !== document.documentElement && el !== document.body && okBox(el) && hasBg(el));
   }
 
-  const entryOf = (el) => ({
-    el,
-    sources: sourcesOf(el),
-    thumb: el.tagName === 'IMG' ? (el.currentSrc || el.src) : null,
-    baseW: el.tagName === 'IMG' ? el.naturalWidth : Math.round(el.getBoundingClientRect().width),
-  });
+  function entryOf(el) {
+    const img = el.tagName === 'IMG' ? el : el.querySelector?.('img');
+    const r = el.getBoundingClientRect();
+    return {
+      el,
+      sources: sourcesOf(el),
+      thumb: img ? (img.currentSrc || img.src) : null,
+      // 표시 크기도 기준에 넣음: 아직 안 불러온 흐린 임시 이미지(가로 80px 등)를 원본으로 착각하지 않게
+      baseW: Math.max(img?.naturalWidth || 0, Math.round(r.width)),
+      boxW: Math.round(r.width), boxH: Math.round(r.height),
+    };
+  }
 
-  function pageGallery() {
-    const out = [];
-    let n = 0;
-    for (const el of document.querySelectorAll('body *')) {
-      if (++n > 8000) break;
-      if (el.closest('[data-pai],[data-vrt]')) continue;
-      const r = el.getBoundingClientRect();
-      if (el.tagName === 'IMG') { if ((r.width >= 80 && r.height >= 80) || el.naturalWidth >= 300) out.push(el); }
-      else if (r.width >= 160 && r.height >= 120 && /url\(/.test(getComputedStyle(el).backgroundImage) && !/gradient/.test(getComputedStyle(el).backgroundImage)) out.push(el);
+  // 넘기기 목록: 열어 본 이미지가 속한 본문 안에서만 (블로그 옆 썸네일·광고 제외)
+  const SCOPES = ['.se-main-container', '#postViewArea', '.post_ct', '[itemprop="articleBody"]', 'article', '[role="main"]', 'main'];
+  function galleryFor(el) {
+    const collect = (root) => {
+      const out = [];
+      let n = 0;
+      for (const e of root.querySelectorAll('*')) {
+        if (++n > 8000) break;
+        if (e.closest('[data-pai],[data-vrt]')) continue;
+        const r = e.getBoundingClientRect();
+        if (e.tagName === 'IMG') { if ((r.width >= 120 && r.height >= 90) || e.naturalWidth >= 400) out.push(e); }
+        else if (r.width >= 200 && r.height >= 140 && hasBg(e)) out.push(e);
+      }
+      return out;
+    };
+    for (const sel of SCOPES) {
+      const scope = el.closest?.(sel);
+      if (scope) { const g = collect(scope); if (g.length >= 2) return g; }
     }
+    return collect(document.body);
+  }
+
+  // 유튜브: 화면의 영상 썸네일 링크들을 넘기기 목록으로 (같은 영상 중복 제거)
+  function ytGallery(el) {
+    const seen = new Set(), out = [];
+    document.querySelectorAll('a[href*="watch?v="], a[href*="/shorts/"]').forEach((a) => {
+      const id = ytIdOf(a), r = a.getBoundingClientRect();
+      if (!id || seen.has(id) || r.width < 120 || r.height < 60 || !a.querySelector('img')) return;
+      seen.add(id); out.push(a);
+    });
+    if (!out.includes(el)) out.unshift(el);
     return out;
   }
 
@@ -743,12 +813,13 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     i.onerror = () => { clearTimeout(t); res(null); };
     i.src = u;
   });
-  // 앞에서부터 불러 보고, 표시 중인 이미지보다 작지 않은 첫 후보를 채택
+  // 앞에서부터 불러 보고, 표시 크기보다 작지 않은 첫 후보를 채택 (없으면 불러온 것 중 최대)
   async function bestOf(entry) {
     let fallback = null;
     for (const u of entry.sources) {
       const img = await loadImg(u);
       if (!img) continue;
+      if (/ytimg\.com/.test(u) && img.naturalWidth <= 120) continue; // 유튜브 "썸네일 없음" 회색 이미지
       if (!fallback || img.naturalWidth > fallback.w) fallback = { url: u, w: img.naturalWidth, h: img.naturalHeight };
       if (img.naturalWidth >= (entry.baseW || 0) * 0.98) return { url: u, w: img.naturalWidth, h: img.naturalHeight };
     }
@@ -769,14 +840,14 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       const s = Math.min(1, (innerWidth - 48) / w, (innerHeight - 90) / hh);
       Object.assign(img.style, { width: `${w * s}px`, height: `${hh * s}px`, left: `${(innerWidth - w * s) / 2}px`, top: `${(innerHeight - 50 - hh * s) / 2}px`, transform: 'none' });
     };
-    if (pvEntry.thumb) { img.src = pvEntry.thumb; const r = el.getBoundingClientRect(); fitTo(el.naturalWidth || r.width, el.naturalHeight || r.height); }
+    if (pvEntry.thumb) { img.src = pvEntry.thumb; fitTo(pvEntry.boxW, pvEntry.boxH); }
     const mine = pv;
     bestOf(pvEntry).then((b) => {
-      if (pv !== mine || !b) { if (pv === mine) cap.textContent = '이미지를 불러오지 못했습니다'; return; }
+      if (pv !== mine) return;
+      if (!b) { cap.textContent = '이미지를 불러오지 못했습니다'; return; }
       img.src = b.url; fitTo(b.w, b.h);
       pvEntry.best = b;
-      const big = b.w > (pvEntry.baseW || 0) * 1.05;
-      cap.textContent = `${b.w}×${b.h} · ${big ? '원본 (표시보다 큼)' : '표시 이미지가 최대'} · 클릭 = 라이트박스 · Alt 떼면 닫힘`;
+      cap.textContent = `${b.w}×${b.h} · ${b.w > pvEntry.boxW * 1.05 ? '원본 (표시보다 큼)' : '표시 이미지가 최대'} · 클릭 = 라이트박스 · Alt 떼면 닫힘`;
     });
   }
   function hidePreview() { clearTimeout(pvTimer); pv?.remove(); pv = null; }
@@ -809,12 +880,13 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     const el = pvEntry && pv ? pvEntry.el : imageElAt(e.clientX, e.clientY);
     if (!el) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const best = pv ? pvEntry.best : null;
+    const first = pv && pvEntry.el === el ? pvEntry : entryOf(el);
     hidePreview(); altDown = false;
-    const gal = pageGallery();
+    const gal = el.tagName === 'A' ? ytGallery(el) : galleryFor(el);
     let idx = gal.indexOf(el);
     if (idx < 0) { gal.splice(0, 0, el); idx = 0; }
-    openLightbox(gal.map((x) => (x === el ? { ...entryOf(x), best } : x)), idx);
+    gal[idx] = first;
+    openLightbox(gal, idx);
   }, true);
 
   /* ── 라이트박스 ── */
@@ -823,34 +895,39 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     ensureRoot();
     closeLightbox();
     fab?.remove(); // 보는 동안 플로팅 아이콘 숨김
-    const S = { items, i: index, w: 1, h: 1, s: 1, cx: 0, cy: 0, rot: 0, flip: 1, fit: 1, entry: null, best: null, token: 0 };
+    const S = { items, i: index, w: 1, h: 1, s: 1, cx: 0, cy: 0, rot: 0, flip: 1, fit: 1, best: null, token: 0 };
+    const stageH = () => innerHeight - 76;
     const img = h('img', { class: 'main', alt: '', draggable: 'false' });
     const loading = h('div', { class: 'vload', text: '원본 찾는 중…' });
-    const meta = h('span', { class: 'meta' });
-    const zoomTxt = h('span', { class: 'meta zoom' });
-    const navTxt = h('span', { class: 'meta' });
+    const res = h('b');
+    const fmtTxt = h('span', { class: 'dim' });
+    const badge = h('span', { class: 'badge' });
+    const count = h('span', { class: 'count' });
+    const zoomTxt = h('button', { class: 'zoom', title: '클릭: 화면 맞춤 ↔ 100%' }, '100%');
     const nav = (d) => { if (S.items.length > 1) show((S.i + d + S.items.length) % S.items.length); };
-    const btnL = h('button', { class: 'vnav l', title: '이전 (←)', onclick: (e) => { e.stopPropagation(); nav(-1); } }, icon('left', 22));
-    const btnR = h('button', { class: 'vnav r', title: '다음 (→)', onclick: (e) => { e.stopPropagation(); nav(1); } }, icon('right', 22));
+    // 좌우 가장자리 전체가 넘기기 영역 (버튼만 정확히 누르지 않아도 됨)
+    const zoneL = h('div', { class: 'vzone l', title: '이전 (←)' }, h('span', { class: 'arrow' }, icon('left', 26)));
+    const zoneR = h('div', { class: 'vzone r', title: '다음 (→)' }, h('span', { class: 'arrow' }, icon('right', 26)));
+    zoneL.addEventListener('click', (e) => { e.stopPropagation(); nav(-1); });
+    zoneR.addEventListener('click', (e) => { e.stopPropagation(); nav(1); });
+    const grp = (...k) => h('div', { class: 'grp' }, ...k);
     const bar = h('div', { class: 'vbar' },
-      meta, h('span', { class: 'sep' }), zoomTxt, navTxt, h('span', { class: 'sep' }),
-      ib('rotate', '', () => { S.rot = (S.rot + 90) % 360; fitView(); }, 'icon', '90° 회전 (R)'),
-      ib('flip', '', () => { S.flip *= -1; layout(); }, 'icon', '좌우 반전 (H)'),
-      ib('fit', '', fitView, 'icon', '화면 맞춤 (F)'),
-      h('button', { title: '100% (1)', onclick: (e) => { e.stopPropagation(); zoomAt(innerWidth / 2, stageH() / 2, 1); } }, '1:1'),
-      h('span', { class: 'sep' }),
-      ib('download', '저장', () => { if (S.best) download({ url: S.best.url, type: 'img' }, S.i).then(() => toast('저장 시작')); }, '', '원본 저장'),
-      ib('copy', '', () => S.best && copy(S.best.url, '이미지 링크 복사'), 'icon', '링크 복사'),
-      ib('open', '', () => S.best && window.open(S.best.url, '_blank'), 'icon', '새 탭에서 열기'));
+      grp(h('div', { class: 'info' }, h('div', { class: 'l1' }, res, badge), h('div', { class: 'l2' }, fmtTxt, count))),
+      grp(ib('minus', '', () => lb.zoomCenter(0.8), 'icon', '축소 (-)'), zoomTxt, ib('plus', '', () => lb.zoomCenter(1.25), 'icon', '확대 (+)'),
+        ib('fit', '', () => fitView(), 'icon', '화면 맞춤 (F)'), h('button', { class: 'txt', title: '실제 크기 100% (1)', onclick: (e) => { e.stopPropagation(); lb.oneToOne(); } }, '1:1')),
+      grp(ib('rotate', '', () => lb.rotate(), 'icon', '90° 회전 (R)'), ib('flip', '', () => lb.flip(), 'icon', '좌우 반전 (H)')),
+      grp(ib('download', '저장', () => { if (S.best) download({ url: S.best.url, type: 'img' }, S.i).then(() => toast('저장 시작')); }, 'pri', '원본 저장'),
+        ib('copy', '', () => S.best && copy(S.best.url, '이미지 링크 복사'), 'icon', '링크 복사'),
+        ib('open', '', () => S.best && window.open(S.best.url, '_blank'), 'icon', '새 탭에서 열기')));
+    zoomTxt.addEventListener('click', (e) => { e.stopPropagation(); Math.abs(S.s - S.fit) < 1e-3 && S.fit < 1 ? lb.oneToOne() : fitView(); });
     const xBtn = ib('close', '', () => closeLightbox(), 'vx', '닫기 (Esc)');
-    const root2 = h('div', { class: 'vw lb' }, img, loading, btnL, btnR, xBtn, bar);
+    const root2 = h('div', { class: 'vw lb' }, img, loading, zoneL, zoneR, xBtn, bar);
     lb = { root: root2, S };
     wrap.append(root2);
 
-    const stageH = () => innerHeight - 64;
     const fitScale = () => {
       const [rw, rh] = S.rot % 180 ? [S.h, S.w] : [S.w, S.h];
-      return Math.min(1, (innerWidth - 120) / rw, (stageH() - 40) / rh);
+      return Math.min(1, (innerWidth - 200) / rw, (stageH() - 32) / rh);
     };
     function layout() {
       Object.assign(img.style, { width: `${S.w}px`, height: `${S.h}px`, transform: `translate(${S.cx - S.w / 2}px, ${S.cy - S.h / 2}px) rotate(${S.rot}deg) scale(${S.s * S.flip}, ${S.s})` });
@@ -864,42 +941,54 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       S.cy = py - ((py - S.cy) * ns) / S.s;
       S.s = ns; layout();
     }
-    lb.zoomAt = zoomAt; lb.fitView = fitView; lb.nav = nav;
-    lb.rotate = () => { S.rot = (S.rot + 90) % 360; fitView(); };
-    lb.flip = () => { S.flip *= -1; layout(); };
-    lb.zoomCenter = (f) => zoomAt(innerWidth / 2, stageH() / 2, S.s * f);
-    lb.oneToOne = () => zoomAt(innerWidth / 2, stageH() / 2, 1);
+    Object.assign(lb, {
+      fitView, nav,
+      rotate: () => { S.rot = (S.rot + 90) % 360; fitView(); },
+      flip: () => { S.flip *= -1; layout(); },
+      zoomCenter: (f) => zoomAt(innerWidth / 2, stageH() / 2, S.s * f),
+      oneToOne: () => zoomAt(innerWidth / 2, stageH() / 2, 1),
+    });
 
     async function show(i) {
       S.i = i; S.rot = 0; S.flip = 1;
       const tok = ++S.token;
       const raw = S.items[i];
       const entry = raw && raw.sources ? raw : entryOf(raw);
-      S.entry = entry; S.best = entry.best || null;
-      navTxt.textContent = S.items.length > 1 ? ` · ${i + 1} / ${S.items.length}` : '';
-      btnL.style.display = btnR.style.display = S.items.length > 1 ? '' : 'none';
-      // 1) 지금 보이는 이미지를 먼저 띄우고 2) 원본을 찾으면 같은 화면 크기로 교체
+      S.items[i] = entry;
+      S.best = entry.best || null;
+      count.textContent = S.items.length > 1 ? `${i + 1} / ${S.items.length}` : '';
+      zoneL.style.display = zoneR.style.display = S.items.length > 1 ? '' : 'none';
+      // 1) 지금 보이는 이미지를 "표시 크기"로 먼저 띄우고 2) 원본을 찾으면 같은 화면 크기로 교체
       if (!S.best && entry.thumb) {
         img.src = entry.thumb;
-        const el = entry.el;
-        S.w = el?.naturalWidth || 400; S.h = el?.naturalHeight || 300; fitView();
+        S.w = entry.boxW || 400; S.h = entry.boxH || 300; fitView();
       }
       loading.style.display = S.best ? 'none' : '';
-      meta.replaceChildren('원본 찾는 중…');
+      res.textContent = '원본 찾는 중…'; badge.textContent = ''; fmtTxt.textContent = '';
       const b = S.best || await bestOf(entry);
       if (tok !== S.token || !lb) return;
       loading.style.display = 'none';
-      if (!b) { meta.replaceChildren('이미지를 불러오지 못했습니다'); return; }
+      if (!b) { res.textContent = '이미지를 불러오지 못했습니다'; return; }
       S.best = b; entry.best = b;
       const shownW = S.w * S.s, wasFit = Math.abs(S.s - S.fit) < 1e-6 || !entry.thumb;
       img.src = b.url; S.w = b.w; S.h = b.h;
       if (wasFit) fitView(); else { S.s = shownW / S.w; S.fit = fitScale(); layout(); }
-      const big = b.w > (entry.baseW || 0) * 1.05;
+      res.textContent = `${b.w} × ${b.h}`;
+      const big = b.w > (entry.boxW || 0) * 1.05;
+      badge.textContent = big ? '원본' : '최대 크기';
+      badge.className = `badge ${big ? 'ok' : ''}`;
       const ext = (b.url.split('?')[0].match(/\.(\w{3,4})$/) || [, ''])[1].toUpperCase();
-      meta.replaceChildren(h('b', { text: `${b.w}×${b.h}` }), ext ? ` · ${ext}` : '', ' · ', big ? h('span', { class: 'ok', text: '원본 ✓' }) : '표시 이미지가 최대');
-      // 다음 이미지 미리 찾아 두기
-      const nx = S.items[(i + 1) % S.items.length];
-      if (S.items.length > 1 && nx && !nx.best) { const ne = nx.sources ? nx : entryOf(nx); S.items[(i + 1) % S.items.length] = ne; bestOf(ne).then((bb) => { ne.best = bb; }); }
+      fmtTxt.textContent = ext || '이미지';
+      // 앞뒤 이미지 원본을 미리 찾아 둠 → 넘길 때 바로 큰 이미지
+      [1, -1].forEach((d) => {
+        if (S.items.length < 2) return;
+        const j = (i + d + S.items.length) % S.items.length;
+        const it = S.items[j];
+        if (it.best) return;
+        const ne = it.sources ? it : entryOf(it);
+        S.items[j] = ne;
+        bestOf(ne).then((bb) => { ne.best = bb; });
+      });
     }
 
     // 휠 = 커서 지점 기준 확대·축소
@@ -920,7 +1009,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       if (Math.abs(S.s - S.fit) < 1e-3 && S.fit < 1) zoomAt(e.clientX, e.clientY, 1);
       else fitView();
     });
-    // 이미지 바깥 클릭 = 닫기 (드래그 직후 클릭은 무시)
+    // 이미지 바깥(가장자리 넘기기 영역 제외) 클릭 = 닫기, 드래그 직후 클릭은 무시
     root2.addEventListener('click', (e) => {
       if (moved) { moved = false; return; }
       const t = e.composedPath()[0];
