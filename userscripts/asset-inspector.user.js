@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.1.0
-// @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, 막힌 이미지 뚫기, 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
+// @version      1.2.0
+// @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
 // @exclude      *://docs.google.com/*
@@ -33,7 +33,10 @@
 
 오른쪽 위 아이콘   패널 열기 (위아래로 끌어서 위치 이동)
 Alt+I        패널 열기/닫기 (미디어 · 컬러 · 폰트)
-Alt+클릭     커서 아래 이미지 뚫기 (투명 막·배경 이미지까지)
+Alt 누른 채 이미지 위   최대 해상도 전체 화면 미리보기 (Alt 떼면 닫힘)
+Alt+클릭     라이트박스 (투명 막·배경 이미지까지)
+             휠: 커서 지점 확대·축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 ↔ 100%
+             ← →: 이전·다음 이미지 · F 맞춤 · 1 100% · R 회전 · H 반전 · Esc/바깥 클릭 닫기
 Alt+K        스포이드 (화면 어디서나 색 추출)
 Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
 
@@ -101,6 +104,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     [/^(https:\/\/i\.pinimg\.com)\/\d+x\/(.+)$/, (m) => `${m[1]}/originals/${m[2]}`],
     [/^https:\/\/i\.ytimg\.com\/vi(?:_webp)?\/([\w-]+)\/\w+\.(?:jpg|webp)/, (m) => `https://i.ytimg.com/vi/${m[1]}/maxresdefault.jpg`],
     [/^(https:\/\/[^?]*pstatic\.net\/[^?]+)\?type=\w+$/, (m) => m[1]],
+    [/^(https:\/\/thumbnail\d*\.coupangcdn\.com\/thumbnails\/remote\/)\d+x\d+ex\/(.+)$/, (m) => `${m[1]}1000x1000ex/${m[2]}`],
     [/^(.+?)-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp|gif))(\?.*)?$/i, (m) => `${m[1]}${m[2]}`],
     [/^(https?:\/\/[^?]+\.(?:jpe?g|png|webp|avif|gif))\?(.+)$/i, (m) => {
       const p = new URLSearchParams(m[2]); let hit = false;
@@ -214,23 +218,6 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     }));
   }
 
-  /* ── 커서 아래 이미지 뚫기 (Alt+클릭) ── */
-  function imagesAt(x, y) {
-    const out = new Map();
-    const push = (u, w, hh) => { const a = u && (u.startsWith('data:') ? u : abs(u)); if (a && !out.has(a)) out.set(a, { url: a, w, h: hh, orig: /^https?:/.test(a) ? upgrade(a) : null }); };
-    const els = new Set(document.elementsFromPoint(x, y));
-    document.querySelectorAll('img, video').forEach((el) => { const r = el.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) els.add(el); });
-    for (const el of els) {
-      if (el.closest?.('[data-pai]')) continue;
-      if (el.tagName === 'IMG') push(bestFromSrcset(el.srcset) || el.currentSrc || el.src, el.naturalWidth, el.naturalHeight);
-      if (el.tagName === 'VIDEO' && el.poster) push(el.poster);
-      const bg = getComputedStyle(el).backgroundImage;
-      if (bg && bg.includes('url(')) for (const m of bg.matchAll(/url\(["']?(.*?)["']?\)/g)) push(m[1]);
-    }
-    return [...out.values()];
-  }
-
-
   function pagePalette() {
     const acc = new Map();
     const addC = (str, w) => { const c = rgbToHex(str); if (!c || c.a < 0.15 || w <= 0) return; acc.set(c.hex, (acc.get(c.hex) || 0) + w); };
@@ -332,6 +319,11 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     pipette: 'M14.5 4.5l5 5M17 2l5 5-3 3-5-5zM14 7l-9 9-1 4 4-1 9-9',
     type: 'M4 7V5h16v2M9 19h6M12 5v14',
     image: 'M4 5h16v14H4zM4 15l5-5 5 5M13 13l2-2 5 5M15.5 8.5h.01',
+    left: 'M15 5l-7 7 7 7',
+    right: 'M9 5l7 7-7 7',
+    rotate: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
+    flip: 'M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z',
+    fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   };
   const icon = (name, size = 16) => {
     const NS = 'http://www.w3.org/2000/svg';
@@ -444,11 +436,23 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;padding:9px 16px;border-radius:999px;background:#1d1d1f;color:#fff;
     font:500 13px -apple-system,"Pretendard","Malgun Gothic",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);pointer-events:none;animation:up .18s}
   @keyframes up{from{opacity:0;transform:translate(-50%,6px)}}
-  .pierce{position:fixed;z-index:2147483647;width:290px;max-height:60vh;overflow:auto;padding:10px;border-radius:14px;background:var(--bg);border:1px solid var(--line);box-shadow:0 18px 44px rgba(0,0,0,.28)}
-  .pierce .phd{display:flex;align-items:center;margin-bottom:6px} .pierce .phd b{margin-right:auto;font-size:12.5px}
-  .pierce .it{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-  .pierce img{width:58px;height:58px;object-fit:cover;border-radius:8px;background:var(--bg2);flex:none}
-  .pierce .act{display:flex;gap:4px;margin-top:4px} .pierce .act button{height:26px;padding:0 8px;font-size:11.5px}
+  .vw{position:fixed;inset:0;z-index:2147483646;background:rgba(10,10,12,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow:hidden;animation:vin .15s ease}
+  .vw.pv{pointer-events:none;background:rgba(10,10,12,.84)}
+  @keyframes vin{from{opacity:0}}
+  .vw img.main{position:absolute;left:0;top:0;transform-origin:50% 50%;max-width:none;max-height:none;user-select:none;-webkit-user-drag:none;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+  .vw.lb img.main{cursor:grab} .vw.lb img.main.drag{cursor:grabbing} .vw img.main.pixel{image-rendering:pixelated}
+  .vcap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(28,28,30,.86);color:#f2f2f7;font-size:12.5px;white-space:nowrap}
+  .vload{position:absolute;top:16px;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:rgba(28,28,30,.82);color:#e5e5ea;font-size:12px}
+  .vbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:14px;max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:center;
+    background:rgba(28,28,30,.84);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);color:#f2f2f7}
+  .vbar button{background:transparent;color:#f2f2f7;height:30px;padding:0 9px} .vbar button.icon{width:30px;padding:0} .vbar button:hover{background:rgba(255,255,255,.13)}
+  .vbar .meta{padding:0 6px;font-size:12px;color:#c7c7cc;font-variant-numeric:tabular-nums;white-space:nowrap} .vbar .meta b{color:#fff} .vbar .ok{color:#30d158;font-weight:600}
+  .vbar .zoom{min-width:44px;text-align:center;color:#fff;font-weight:600}
+  .vbar .sep{width:1px;height:18px;background:rgba(255,255,255,.16);margin:0 3px}
+  .vnav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;padding:0;border-radius:12px;background:rgba(28,28,30,.55);color:#fff}
+  .vnav:hover{background:rgba(28,28,30,.85)} .vnav.l{left:14px} .vnav.r{right:14px}
+  .vx{position:absolute;top:14px;right:14px;width:38px;height:38px;padding:0;border-radius:50%;background:rgba(28,28,30,.75);color:#fff}
+  .vx:hover{background:rgba(28,28,30,.95)}
   .hl{position:fixed;z-index:2147483645;pointer-events:none;border:2px solid #0a84ff;background:rgba(10,132,255,.08);border-radius:3px}
   .ftip{position:fixed;z-index:2147483647;pointer-events:none;width:280px;padding:11px 13px;border-radius:12px;background:rgba(22,22,24,.95);color:#f2f2f7;
     font:12px/1.55 -apple-system,"Pretendard","Malgun Gothic",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.35)}
@@ -612,7 +616,13 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       it.type === 'stream'
         ? ib('copy', '명령 복사', () => copy(streamCmd(it.url), '명령 복사 — 터미널에서 실행'))
         : ib('download', '저장', () => download(it, i).then((ok) => toast(ok ? '저장 시작' : '새 탭으로 열었습니다 (직접 저장)'))),
-      ib('open', '', () => window.open(it.orig || it.url, '_blank'), 'icon', '새 탭에서 열기'),
+      /^(img|bg|svg|canvas)$/.test(it.type)
+        ? ib('image', '', () => {
+          const list = visibleItems().filter((x) => /^(img|bg|svg|canvas)$/.test(x.type));
+          togglePanel(false);
+          openLightbox(list.map((x) => ({ sources: [x.orig, x.url].filter(Boolean), thumb: x.url, baseW: x.w })), Math.max(0, list.indexOf(it)));
+        }, 'icon', '크게 보기 (라이트박스)')
+        : ib('open', '', () => window.open(it.orig || it.url, '_blank'), 'icon', '새 탭에서 열기'),
       ib('copy', '', () => copy(it.orig || it.url), 'icon', '링크 복사')));
     c.append(tw, h('div', { class: 'info' }, dim, h('span', { text: `${it.note || TYPE_LABEL[it.type]} · ${extOf(it).toUpperCase()}` })));
     return c;
@@ -649,7 +659,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   function guide() {
     const rows = [
       ['우클릭 막힘', '탬퍼몽키 메뉴 → "이 사이트 우클릭·복사 제한 해제"'],
-      ['이미지 위에 투명 막', 'Alt+클릭 → 커서 아래 이미지를 모두 뚫어서 표시'],
+      ['이미지 위에 투명 막', 'Alt+클릭 → 막 아래 이미지를 찾아 라이트박스로 (최대 해상도)'],
       ['작은 썸네일만 받아짐', '초록 "원본" 표시 = 주소 규칙으로 큰 원본을 시도. 실패하면 원래 주소로 자동 재시도'],
       ['스크롤해야 뜨는 이미지', '"전체 불러오기"'],
       ['영상이 blob: 으로 시작', '스트리밍 조각 방식 → <code>yt-dlp "페이지주소"</code>'],
@@ -664,32 +674,282 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     return h('details', {}, h('summary', { text: '저장이 안 될 때' }), tbl);
   }
 
-  /* ── Alt+클릭 이미지 뚫기 팝업 ── */
-  function showPierce(list, x, y) {
-    ensureRoot();
-    wrap.querySelector('.pierce')?.remove();
-    const box = h('div', { class: 'pierce' }, h('div', { class: 'phd' }, h('b', { text: `커서 아래 이미지 ${list.length}개` }), ib('close', '', () => box.remove(), 'ghost icon')));
-    list.forEach((it, i) => {
-      const meta = h('div', { class: 'muted', text: it.orig ? '원본 후보 있음' : '' });
-      box.append(h('div', { class: 'it' },
-        h('img', { src: it.url, onload: (e) => { meta.textContent = `${e.target.naturalWidth}×${e.target.naturalHeight}${it.orig ? ' · 원본 후보 있음' : ''}`; } }),
-        h('div', {}, meta, h('div', { class: 'act' },
-          ib('download', '저장', () => download({ ...it, type: 'img' }, i).then(() => toast('저장 시작')), 'pri'),
-          ib('open', '', () => window.open(it.orig || it.url, '_blank'), 'icon', '열기'),
-          ib('copy', '', () => copy(it.orig || it.url), 'icon', '링크 복사')))));
-    });
-    box.style.left = `${Math.min(x + 12, innerWidth - 305)}px`;
-    box.style.top = `${Math.min(y + 12, innerHeight - 220)}px`;
-    wrap.append(box);
+  /* ───────── 이미지 뷰어: Alt 호버 = 전체 화면 미리보기, Alt+클릭 = 라이트박스 ───────── */
+  const IMG_EXT = /\.(jpe?g|png|webp|gif|avif|bmp)(\?|#|$)/i;
+  const ZOOM_ATTRS = ['data-zoom-image', 'data-zoom-src', 'data-large', 'data-large-src', 'data-full', 'data-full-src', 'data-hires', 'data-original', 'data-src-large'];
+
+  // 요소 하나에서 고를 수 있는 이미지 주소를 "클 가능성이 높은 순"으로
+  function sourcesOf(el) {
+    const list = [];
+    const add = (u) => {
+      if (!u) return;
+      const a = u.startsWith('data:') ? u : abs(u);
+      if (!a || list.includes(a)) return;
+      const up = /^https?:/.test(a) ? upgrade(a) : null;
+      if (up && !list.includes(up)) list.push(up);
+      list.push(a);
+    };
+    const link = el.closest?.('a[href]');
+    if (link && IMG_EXT.test(link.href)) add(link.href);          // 썸네일 → 원본 링크
+    ZOOM_ATTRS.forEach((k) => add(el.getAttribute?.(k)));           // 쇼핑몰 확대 이미지
+    if (el.tagName === 'IMG') {
+      add(bestFromSrcset(el.srcset));
+      if (el.parentElement?.tagName === 'PICTURE') el.parentElement.querySelectorAll('source[srcset]').forEach((s) => add(bestFromSrcset(s.srcset)));
+      add(bestFromSrcset(el.getAttribute('data-srcset')));
+      add(el.getAttribute('data-src') || el.getAttribute('data-lazy-src'));
+      add(el.currentSrc || el.src);
+    } else if (el.tagName === 'VIDEO') add(el.poster);
+    else {
+      const bg = getComputedStyle(el).backgroundImage;
+      if (bg && bg.includes('url(')) for (const m of bg.matchAll(/url\(["']?(.*?)["']?\)/g)) add(m[1]);
+    }
+    return list;
   }
 
+  // 커서 지점의 이미지 요소 (투명 막 아래까지)
+  function imageElAt(x, y) {
+    const els = [...document.elementsFromPoint(x, y)];
+    document.querySelectorAll('img').forEach((el) => { const r = el.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && !els.includes(el)) els.push(el); });
+    const ok = (el) => { const r = el.getBoundingClientRect(); return r.width >= 40 && r.height >= 40 && !el.closest('[data-pai],[data-vrt]'); };
+    return els.find((el) => el.tagName === 'IMG' && (el.currentSrc || el.src) && ok(el))
+      || els.find((el) => el.tagName === 'VIDEO' && el.poster && ok(el))
+      || els.find((el) => el !== document.documentElement && el !== document.body && ok(el) && /url\(/.test(getComputedStyle(el).backgroundImage) && !/gradient/.test(getComputedStyle(el).backgroundImage));
+  }
+
+  const entryOf = (el) => ({
+    el,
+    sources: sourcesOf(el),
+    thumb: el.tagName === 'IMG' ? (el.currentSrc || el.src) : null,
+    baseW: el.tagName === 'IMG' ? el.naturalWidth : Math.round(el.getBoundingClientRect().width),
+  });
+
+  function pageGallery() {
+    const out = [];
+    let n = 0;
+    for (const el of document.querySelectorAll('body *')) {
+      if (++n > 8000) break;
+      if (el.closest('[data-pai],[data-vrt]')) continue;
+      const r = el.getBoundingClientRect();
+      if (el.tagName === 'IMG') { if ((r.width >= 80 && r.height >= 80) || el.naturalWidth >= 300) out.push(el); }
+      else if (r.width >= 160 && r.height >= 120 && /url\(/.test(getComputedStyle(el).backgroundImage) && !/gradient/.test(getComputedStyle(el).backgroundImage)) out.push(el);
+    }
+    return out;
+  }
+
+  const loadImg = (u) => new Promise((res) => {
+    const i = new Image();
+    const t = setTimeout(() => res(null), 8000);
+    i.onload = () => { clearTimeout(t); res(i); };
+    i.onerror = () => { clearTimeout(t); res(null); };
+    i.src = u;
+  });
+  // 앞에서부터 불러 보고, 표시 중인 이미지보다 작지 않은 첫 후보를 채택
+  async function bestOf(entry) {
+    let fallback = null;
+    for (const u of entry.sources) {
+      const img = await loadImg(u);
+      if (!img) continue;
+      if (!fallback || img.naturalWidth > fallback.w) fallback = { url: u, w: img.naturalWidth, h: img.naturalHeight };
+      if (img.naturalWidth >= (entry.baseW || 0) * 0.98) return { url: u, w: img.naturalWidth, h: img.naturalHeight };
+    }
+    return fallback;
+  }
+
+  /* ── 미리보기 (Alt 누르고 있는 동안) ── */
+  let altDown = false, pvTimer = 0, pv = null, pvEntry = null, mx = -1, my = -1, pvCheckAt = 0;
+  function showPreview(el) {
+    ensureRoot();
+    hidePreview();
+    pvEntry = entryOf(el);
+    const img = h('img', { class: 'main', alt: '' });
+    const cap = h('div', { class: 'vcap', text: '원본 찾는 중… · 클릭 = 라이트박스 · Alt 떼면 닫힘' });
+    pv = h('div', { class: 'vw pv' }, img, cap);
+    wrap.append(pv);
+    const fitTo = (w, hh) => {
+      const s = Math.min(1, (innerWidth - 48) / w, (innerHeight - 90) / hh);
+      Object.assign(img.style, { width: `${w * s}px`, height: `${hh * s}px`, left: `${(innerWidth - w * s) / 2}px`, top: `${(innerHeight - 50 - hh * s) / 2}px`, transform: 'none' });
+    };
+    if (pvEntry.thumb) { img.src = pvEntry.thumb; const r = el.getBoundingClientRect(); fitTo(el.naturalWidth || r.width, el.naturalHeight || r.height); }
+    const mine = pv;
+    bestOf(pvEntry).then((b) => {
+      if (pv !== mine || !b) { if (pv === mine) cap.textContent = '이미지를 불러오지 못했습니다'; return; }
+      img.src = b.url; fitTo(b.w, b.h);
+      pvEntry.best = b;
+      const big = b.w > (pvEntry.baseW || 0) * 1.05;
+      cap.textContent = `${b.w}×${b.h} · ${big ? '원본 (표시보다 큼)' : '표시 이미지가 최대'} · 클릭 = 라이트박스 · Alt 떼면 닫힘`;
+    });
+  }
+  function hidePreview() { clearTimeout(pvTimer); pv?.remove(); pv = null; }
+  function checkHover() {
+    if (!altDown || pv || lb || fontMode || performance.now() - pvCheckAt < 100) return;
+    pvCheckAt = performance.now();
+    const el = imageElAt(mx, my);
+    if (el) showPreview(el);
+  }
+  document.addEventListener('mousemove', (e) => { mx = e.clientX; my = e.clientY; if (altDown) checkHover(); }, { capture: true, passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Alt') {
+      if (!e.repeat && !lb) { altDown = true; clearTimeout(pvTimer); pvTimer = setTimeout(checkHover, 160); }
+      return;
+    }
+    if (altDown) { altDown = false; hidePreview(); } // Alt+I, Alt+K 등 다른 조합이면 미리보기 취소
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.key !== 'Alt') return;
+    const had = !!pv;
+    altDown = false; hidePreview();
+    if (had || lb) e.preventDefault(); // 윈도우 크롬의 Alt 메뉴 포커스 이동 억제 시도
+  }, true);
+  window.addEventListener('blur', () => { altDown = false; hidePreview(); });
+
+  // Alt+클릭 → 라이트박스 (크롬의 "Alt+링크 클릭 = 다운로드"보다 먼저 가로챔)
   document.addEventListener('click', (e) => {
-    if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || fontMode) return;
+    if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || fontMode || lb) return;
     if (hostEl && e.composedPath().includes(hostEl)) return;
-    const list = imagesAt(e.clientX, e.clientY);
-    if (!list.length) return;
+    const el = pvEntry && pv ? pvEntry.el : imageElAt(e.clientX, e.clientY);
+    if (!el) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    showPierce(list, e.clientX, e.clientY);
+    const best = pv ? pvEntry.best : null;
+    hidePreview(); altDown = false;
+    const gal = pageGallery();
+    let idx = gal.indexOf(el);
+    if (idx < 0) { gal.splice(0, 0, el); idx = 0; }
+    openLightbox(gal.map((x) => (x === el ? { ...entryOf(x), best } : x)), idx);
+  }, true);
+
+  /* ── 라이트박스 ── */
+  let lb = null;
+  function openLightbox(items, index) {
+    ensureRoot();
+    closeLightbox();
+    fab?.remove(); // 보는 동안 플로팅 아이콘 숨김
+    const S = { items, i: index, w: 1, h: 1, s: 1, cx: 0, cy: 0, rot: 0, flip: 1, fit: 1, entry: null, best: null, token: 0 };
+    const img = h('img', { class: 'main', alt: '', draggable: 'false' });
+    const loading = h('div', { class: 'vload', text: '원본 찾는 중…' });
+    const meta = h('span', { class: 'meta' });
+    const zoomTxt = h('span', { class: 'meta zoom' });
+    const navTxt = h('span', { class: 'meta' });
+    const nav = (d) => { if (S.items.length > 1) show((S.i + d + S.items.length) % S.items.length); };
+    const btnL = h('button', { class: 'vnav l', title: '이전 (←)', onclick: (e) => { e.stopPropagation(); nav(-1); } }, icon('left', 22));
+    const btnR = h('button', { class: 'vnav r', title: '다음 (→)', onclick: (e) => { e.stopPropagation(); nav(1); } }, icon('right', 22));
+    const bar = h('div', { class: 'vbar' },
+      meta, h('span', { class: 'sep' }), zoomTxt, navTxt, h('span', { class: 'sep' }),
+      ib('rotate', '', () => { S.rot = (S.rot + 90) % 360; fitView(); }, 'icon', '90° 회전 (R)'),
+      ib('flip', '', () => { S.flip *= -1; layout(); }, 'icon', '좌우 반전 (H)'),
+      ib('fit', '', fitView, 'icon', '화면 맞춤 (F)'),
+      h('button', { title: '100% (1)', onclick: (e) => { e.stopPropagation(); zoomAt(innerWidth / 2, stageH() / 2, 1); } }, '1:1'),
+      h('span', { class: 'sep' }),
+      ib('download', '저장', () => { if (S.best) download({ url: S.best.url, type: 'img' }, S.i).then(() => toast('저장 시작')); }, '', '원본 저장'),
+      ib('copy', '', () => S.best && copy(S.best.url, '이미지 링크 복사'), 'icon', '링크 복사'),
+      ib('open', '', () => S.best && window.open(S.best.url, '_blank'), 'icon', '새 탭에서 열기'));
+    const xBtn = ib('close', '', () => closeLightbox(), 'vx', '닫기 (Esc)');
+    const root2 = h('div', { class: 'vw lb' }, img, loading, btnL, btnR, xBtn, bar);
+    lb = { root: root2, S };
+    wrap.append(root2);
+
+    const stageH = () => innerHeight - 64;
+    const fitScale = () => {
+      const [rw, rh] = S.rot % 180 ? [S.h, S.w] : [S.w, S.h];
+      return Math.min(1, (innerWidth - 120) / rw, (stageH() - 40) / rh);
+    };
+    function layout() {
+      Object.assign(img.style, { width: `${S.w}px`, height: `${S.h}px`, transform: `translate(${S.cx - S.w / 2}px, ${S.cy - S.h / 2}px) rotate(${S.rot}deg) scale(${S.s * S.flip}, ${S.s})` });
+      img.classList.toggle('pixel', S.s >= 3); // 크게 확대하면 픽셀 그대로 (흐림 없이)
+      zoomTxt.textContent = `${Math.round(S.s * 100)}%`;
+    }
+    function fitView() { S.fit = fitScale(); S.s = S.fit; S.cx = innerWidth / 2; S.cy = stageH() / 2; layout(); }
+    function zoomAt(px, py, ns) {
+      ns = Math.min(32, Math.max(Math.min(S.fit, 1) * 0.2, ns));
+      S.cx = px - ((px - S.cx) * ns) / S.s;
+      S.cy = py - ((py - S.cy) * ns) / S.s;
+      S.s = ns; layout();
+    }
+    lb.zoomAt = zoomAt; lb.fitView = fitView; lb.nav = nav;
+    lb.rotate = () => { S.rot = (S.rot + 90) % 360; fitView(); };
+    lb.flip = () => { S.flip *= -1; layout(); };
+    lb.zoomCenter = (f) => zoomAt(innerWidth / 2, stageH() / 2, S.s * f);
+    lb.oneToOne = () => zoomAt(innerWidth / 2, stageH() / 2, 1);
+
+    async function show(i) {
+      S.i = i; S.rot = 0; S.flip = 1;
+      const tok = ++S.token;
+      const raw = S.items[i];
+      const entry = raw && raw.sources ? raw : entryOf(raw);
+      S.entry = entry; S.best = entry.best || null;
+      navTxt.textContent = S.items.length > 1 ? ` · ${i + 1} / ${S.items.length}` : '';
+      btnL.style.display = btnR.style.display = S.items.length > 1 ? '' : 'none';
+      // 1) 지금 보이는 이미지를 먼저 띄우고 2) 원본을 찾으면 같은 화면 크기로 교체
+      if (!S.best && entry.thumb) {
+        img.src = entry.thumb;
+        const el = entry.el;
+        S.w = el?.naturalWidth || 400; S.h = el?.naturalHeight || 300; fitView();
+      }
+      loading.style.display = S.best ? 'none' : '';
+      meta.replaceChildren('원본 찾는 중…');
+      const b = S.best || await bestOf(entry);
+      if (tok !== S.token || !lb) return;
+      loading.style.display = 'none';
+      if (!b) { meta.replaceChildren('이미지를 불러오지 못했습니다'); return; }
+      S.best = b; entry.best = b;
+      const shownW = S.w * S.s, wasFit = Math.abs(S.s - S.fit) < 1e-6 || !entry.thumb;
+      img.src = b.url; S.w = b.w; S.h = b.h;
+      if (wasFit) fitView(); else { S.s = shownW / S.w; S.fit = fitScale(); layout(); }
+      const big = b.w > (entry.baseW || 0) * 1.05;
+      const ext = (b.url.split('?')[0].match(/\.(\w{3,4})$/) || [, ''])[1].toUpperCase();
+      meta.replaceChildren(h('b', { text: `${b.w}×${b.h}` }), ext ? ` · ${ext}` : '', ' · ', big ? h('span', { class: 'ok', text: '원본 ✓' }) : '표시 이미지가 최대');
+      // 다음 이미지 미리 찾아 두기
+      const nx = S.items[(i + 1) % S.items.length];
+      if (S.items.length > 1 && nx && !nx.best) { const ne = nx.sources ? nx : entryOf(nx); S.items[(i + 1) % S.items.length] = ne; bestOf(ne).then((bb) => { ne.best = bb; }); }
+    }
+
+    // 휠 = 커서 지점 기준 확대·축소
+    root2.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, S.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    // 드래그 = 이동
+    let drag = null, moved = false;
+    img.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, cx: S.cx, cy: S.cy }; moved = false; img.setPointerCapture(e.pointerId); img.classList.add('drag'); });
+    img.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      S.cx = drag.cx + dx; S.cy = drag.cy + dy; layout();
+    });
+    img.addEventListener('pointerup', () => { drag = null; img.classList.remove('drag'); });
+    // 더블클릭: 화면 맞춤 ↔ 커서 지점 100%
+    img.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      if (Math.abs(S.s - S.fit) < 1e-3 && S.fit < 1) zoomAt(e.clientX, e.clientY, 1);
+      else fitView();
+    });
+    // 이미지 바깥 클릭 = 닫기 (드래그 직후 클릭은 무시)
+    root2.addEventListener('click', (e) => {
+      if (moved) { moved = false; return; }
+      const t = e.composedPath()[0];
+      if (t === root2 || t === loading) closeLightbox();
+    });
+    window.addEventListener('resize', lb.onResize = () => { if (lb) fitView(); });
+    show(index);
+  }
+
+  function closeLightbox() {
+    if (!lb) return;
+    window.removeEventListener('resize', lb.onResize);
+    lb.root.remove();
+    lb = null;
+    if (!panel?.isConnected) showFab();
+  }
+
+  // 라이트박스 단축키 (열려 있는 동안 사이트 단축키는 막음)
+  window.addEventListener('keydown', (e) => {
+    if (!lb || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const map = {
+      escape: closeLightbox, arrowleft: () => lb.nav(-1), arrowright: () => lb.nav(1),
+      f: lb.fitView, 1: lb.oneToOne, r: lb.rotate, h: lb.flip,
+      '+': () => lb.zoomCenter(1.25), '=': () => lb.zoomCenter(1.25), '-': () => lb.zoomCenter(0.8),
+    };
+    if (!map[k]) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    map[k]();
   }, true);
 
   /* ── 컬러 탭 ── */
