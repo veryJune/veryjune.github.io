@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.0.0
-// @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바 + 쇼츠→일반 플레이어
+// @version      2.1.0
+// @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
 // @exclude      *://docs.google.com/*
@@ -26,7 +26,6 @@
   const IS_YT = /(^|\.)youtube\.com$/.test(location.hostname);
   const NATIVE_SCRUB = /(^|\.)(youtube\.com|vimeo\.com|tv\.naver\.com)$/.test(location.hostname);
   const CFG = {
-    shortsRedirect: GM_getValue('shortsRedirect', true),
     scrubber: GM_getValue('scrubber', true),
     fps: GM_getValue('fps', 30),
     pinned: GM_getValue('pinned', false),
@@ -54,7 +53,6 @@
     GM_setValue('disabledHosts', siteOff ? disabledHosts.filter((h) => h !== HOST) : [...disabledHosts, HOST]);
     location.reload();
   });
-  GM_registerMenuCommand(`${CFG.shortsRedirect ? '✅' : '⬜'} 유튜브 쇼츠 → 일반 플레이어`, () => { GM_setValue('shortsRedirect', !CFG.shortsRedirect); location.reload(); });
   GM_registerMenuCommand(`${CFG.scrubber ? '✅' : '⬜'} 탐색바 추가 (릴스·틱톡 등)`, () => { GM_setValue('scrubber', !CFG.scrubber); location.reload(); });
   GM_registerMenuCommand(`🎞 프레임 이동 기준: ${CFG.fps}fps (클릭해 변경)`, () => {
     const list = [24, 25, 30, 50, 60];
@@ -62,17 +60,6 @@
   });
   GM_registerMenuCommand('⌨️ 사용법 보기', () => alert(HELP));
   if (siteOff) return;
-
-  /* ───────── 1. 유튜브 쇼츠 → 일반 플레이어 ───────── */
-  if (IS_YT && CFG.shortsRedirect) {
-    const check = () => {
-      const m = location.pathname.match(/^\/shorts\/([\w-]{6,})/);
-      if (m) location.replace(`https://www.youtube.com/watch?v=${m[1]}`);
-    };
-    check();
-    let last = location.href;
-    setInterval(() => { if (location.href !== last) { last = location.href; check(); } }, 500);
-  }
 
   // 스트림 주소(m3u8/mpd)를 다운로드 안내 때 찾을 수 있게 기록 버퍼만 늘려 둠 (감시 비용 없음)
   try { performance.setResourceTimingBufferSize(3000); } catch (_) { /* noop */ }
@@ -128,7 +115,7 @@
   };
   const copy = (text, msg) => { GM_setClipboard(text, 'text'); toast(msg || '복사했습니다'); };
 
-  /* ───────── 2. HUD ───────── */
+  /* ───────── HUD ───────── */
   const CSS = `
   :host{all:initial}
   .wrap{position:fixed;pointer-events:none;z-index:2147483640;font:500 12px/1.25 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;color:#f5f5f7;-webkit-font-smoothing:antialiased}
