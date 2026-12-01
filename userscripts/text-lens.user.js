@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         텍스트 렌즈 (맞춤법·글자 수·낭독 시간)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.0.0
+// @version      1.1.0
 // @description  글자를 선택하고 Alt+W → 미니 창에서 글자 수·바이트·읽기/나레이션 낭독 시간, 자주 틀리는 표현·띄어쓰기·번역투·긴 문장·광고 위험 표현 즉시 검사, 바른(Bareun) API 정밀 맞춤법 검사, 수정본 복사·바꿔 넣기
 // @author       veryJune
 // @match        *://*/*
@@ -97,6 +97,7 @@
     // 띄어쓰기: ㄹ 수 있다/없다, ㄹ 때, ㄹ 것, 는 것, 것 같다
     // (일거리·길거리·물때처럼 붙여 쓰는 말을 피하려고 흔한 어미 형태만)
     for (const m of text.matchAll(/(할|될|볼|갈|줄|쓸|을)(것|때)(?=[가-힣\s.,!?]|$)/g)) push(m.index + m[1].length, 0, ' ', '띄어쓰기', `"${m[1]} ${m[2]}"로 띄어 씁니다`);
+    for (const m of text.matchAll(/(할|될|볼|갈|줄|쓸|을)수(?=\s?[있없])/g)) push(m.index + m[1].length, 0, ' ', '띄어쓰기', `"${m[1]} 수"로 띄어 씁니다 (의존 명사)`);
     for (const m of text.matchAll(/(는|은|던|한|할)것/g)) push(m.index + m[1].length, 0, ' ', '띄어쓰기', '"것"은 앞말과 띄어 씁니다');
     for (const m of text.matchAll(/것같/g)) push(m.index + 1, 0, ' ', '띄어쓰기', '"것 같다"로 띄어 씁니다');
     for (const m of text.matchAll(/수(있|없)/g)) if (m.index > 0 && /[가-힣]/.test(text[m.index - 1]) && hasL(text[m.index - 1])) push(m.index + 1, 0, ' ', '띄어쓰기', '"수 있다/없다"로 띄어 씁니다');
@@ -165,7 +166,7 @@
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+    for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
     return el;
   };
 
@@ -182,41 +183,70 @@
   const CSS = `
   :host{all:initial}
   *{box-sizing:border-box}
-  .w{--bg:#fff;--bg2:#f5f5f7;--bg3:#ebebef;--fg:#1d1d1f;--sub:#6e6e73;--line:rgba(0,0,0,.09);--acc:#0a84ff;--ok:#1f9d4c;--warn:#c2410c;--mark:rgba(255,159,10,.28);
-    position:fixed;z-index:2147483646;width:min(440px,calc(100vw - 24px));max-height:min(640px,calc(100vh - 24px));display:flex;flex-direction:column;border-radius:16px;overflow:hidden;
-    background:var(--bg);color:var(--fg);border:1px solid var(--line);box-shadow:0 24px 64px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08);
+  .w{--bg:#fff;--bg2:#f5f5f7;--bg3:#e9e9ee;--fg:#1d1d1f;--sub:#6e6e73;--line:rgba(0,0,0,.09);--acc:#0a84ff;--ok:#1f9d4c;--warn:#c2410c;
+    --mark:rgba(255,159,10,.32);--mark2:rgba(255,159,10,.6);--sty:#8e8e93;--scroll:rgba(0,0,0,.22);
+    position:fixed;z-index:2147483646;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;resize:both;
+    min-width:360px;min-height:340px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);
+    background:var(--bg);color:var(--fg);border:1px solid var(--line);box-shadow:0 24px 64px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.08);
     font:13px/1.5 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased;animation:in .16s ease}
-  @media (prefers-color-scheme:dark){.w{--bg:#1c1c1e;--bg2:#2a2a2d;--bg3:#343438;--fg:#f2f2f7;--sub:#98989f;--line:rgba(255,255,255,.1);--ok:#4ade80;--warn:#fb923c;--mark:rgba(255,159,10,.3)}}
+  @media (prefers-color-scheme:dark){.w{--bg:#1c1c1e;--bg2:#262629;--bg3:#323236;--fg:#f2f2f7;--sub:#98989f;--line:rgba(255,255,255,.1);--ok:#4ade80;--warn:#fb923c;
+    --mark:rgba(255,159,10,.34);--mark2:rgba(255,159,10,.7);--sty:#8e8e93;--scroll:rgba(255,255,255,.22)}}
   @keyframes in{from{opacity:0;transform:translateY(6px)}}
-  .hd{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:move;border-bottom:1px solid var(--line);user-select:none}
-  .hd b{margin-right:auto;font-size:13.5px}
-  button{all:unset;cursor:pointer;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 11px;border-radius:9px;
-    font:inherit;font-size:12.5px;font-weight:550;color:var(--fg);background:var(--bg2);white-space:nowrap}
-  button:hover{background:var(--bg3)} button.pri{background:var(--acc);color:#fff} button.ghost{background:transparent;color:var(--sub)} button:disabled{opacity:.45;cursor:default}
-  .body{overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
-  textarea{width:100%;min-height:96px;max-height:220px;resize:vertical;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--fg);font:13.5px/1.6 inherit;font-family:inherit;outline:none}
-  textarea:focus{border-color:var(--acc)}
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  .st{padding:7px 9px;border-radius:10px;background:var(--bg2)} .st small{display:block;color:var(--sub);font-size:11px} .st b{font-size:15px;font-variant-numeric:tabular-nums}
-  .time{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--bg2);font-size:12.5px}
-  .time b{font-variant-numeric:tabular-nums} .time .sp{margin-left:auto}
-  .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--bg3)} .seg button{height:24px;padding:0 8px;font-size:11.5px;background:transparent;color:var(--sub)} .seg button.on{background:var(--bg);color:var(--fg)}
-  .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-  .sum{font-size:12px;color:var(--sub)} .sum b{color:var(--fg)}
-  .pv{padding:10px;border-radius:10px;border:1px solid var(--line);font-size:13.5px;line-height:1.75;white-space:pre-wrap;word-break:keep-all;max-height:160px;overflow:auto}
-  mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px;cursor:pointer} mark.ins{background:none;border-left:2px solid var(--warn);padding:0;margin:0 1px}
-  mark.style{background:none;text-decoration:underline wavy var(--sub) 1px;text-underline-offset:3px}
-  .list{display:flex;flex-direction:column;gap:6px}
-  .it{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--bg2)}
-  .it .tag{flex:none;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:650;background:var(--bg3);color:var(--sub);margin-top:1px}
-  .it .tag.b{background:rgba(10,132,255,.14);color:var(--acc)}
-  .it .tx{flex:1;min-width:0} .it .ch{font-size:13px} .it .ch s{color:var(--sub)} .it .ch ins{text-decoration:none;color:var(--ok);font-weight:650}
-  .it .nt{font-size:11.5px;color:var(--sub)} .it button{height:26px;padding:0 9px;font-size:11.5px;background:var(--bg)}
-  .ft{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
+  *{scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}
+  ::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+  ::-webkit-resizer{background:transparent}
+
+  .hd{flex:none;display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;cursor:move;user-select:none}
+  .hd b{font-size:13.5px} .hd .sp{margin-left:auto}
+  button{all:unset;cursor:pointer;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;padding:0 12px;border-radius:10px;
+    font:inherit;font-size:12.5px;font-weight:600;color:var(--fg);background:var(--bg2);white-space:nowrap}
+  button:hover{background:var(--bg3)} button.pri{background:var(--acc);color:#fff} button.pri:hover{filter:brightness(1.08)}
+  button.ghost{background:transparent;color:var(--sub)} button.ghost:hover{background:var(--bg2);color:var(--fg)} button:disabled{opacity:.4;cursor:default}
+  button.x{width:30px;height:30px;padding:0}
+
+  /* 요약 한 줄 */
+  .meta{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 14px 10px;color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}
+  .meta b{color:var(--fg);font-size:13px;font-weight:700} .meta .big b{font-size:15px}
+  .meta .dot{width:3px;height:3px;border-radius:50%;background:var(--sub);opacity:.5}
+  .meta .sp{margin-left:auto}
+  .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--bg2)} .seg button{height:22px;padding:0 8px;font-size:11px;font-weight:600;background:transparent;color:var(--sub)}
+  .seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+
+  /* 글 상자: 입력창 뒤에 같은 글을 깔고 걸린 곳만 칠함 */
+  .ed{position:relative;flex:1 1 55%;min-height:110px;margin:0 14px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);overflow:hidden}
+  .ed:focus-within{border-color:var(--acc)}
+  .ed .bd,.ed textarea{position:absolute;inset:0;margin:0;padding:12px 14px;border:0;font:14px/1.75 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;
+    letter-spacing:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;overflow-y:scroll;scrollbar-gutter:stable;tab-size:4}
+  .ed .bd{color:transparent;pointer-events:none}
+  .ed textarea{width:100%;height:100%;background:transparent;color:var(--fg);caret-color:var(--fg);resize:none;outline:none}
+  .bd mark{color:transparent;background:var(--mark);border-radius:3px}
+  .bd mark.on{background:var(--mark2);box-shadow:0 0 0 2px var(--mark2)}
+  .bd mark.ins{background:none;box-shadow:0 0 0 1.5px var(--warn);border-radius:1px} /* 폭 0이라 글자 배치는 그대로 */
+  .bd mark.sty{background:none;text-decoration:underline wavy var(--sty);text-decoration-thickness:1px;text-underline-offset:4px}
+  .bd mark.long{background:none;text-decoration:underline dotted var(--sty);text-underline-offset:5px}
+
+  /* 결과 */
+  .res{flex:1 1 45%;min-height:80px;overflow-y:auto;padding:10px 14px 6px}
+  .sec{display:flex;align-items:center;gap:8px;margin:2px 0 6px;font-size:12px;color:var(--sub)}
+  .sec b{color:var(--fg);font-size:12.5px} .sec .sp{margin-left:auto} .sec .ok{color:var(--ok)} .sec .err{color:var(--warn)}
+  .it{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 10px;padding:7px 8px 7px 10px;border-radius:10px;cursor:pointer}
+  .it:hover{background:var(--bg2)}
+  .tag{padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:var(--bg3);color:var(--sub);white-space:nowrap}
+  .tag.b{background:rgba(10,132,255,.16);color:var(--acc)}
+  .ch{min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ch s{color:var(--sub)} .ch .arr{color:var(--sub);margin:0 5px} .ch ins{text-decoration:none;color:var(--ok);font-weight:700}
+  .nt{grid-column:2/4;font-size:11.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-2px}
+  .it button{height:26px;padding:0 10px;font-size:11.5px;background:var(--bg)} .it:hover button{background:var(--bg3)}
+  details{margin-top:6px} summary{cursor:pointer;list-style:none;padding:6px 0;font-size:12px;color:var(--sub)} summary::-webkit-details-marker{display:none}
+  summary b{color:var(--fg)} summary::before{content:"▸ ";} details[open] summary::before{content:"▾ "}
+  .empty{padding:10px 2px;color:var(--sub);font-size:12.5px}
+  .keybox{margin:6px 0 4px;padding:10px;border-radius:10px;background:var(--bg2);font-size:12px;color:var(--sub);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .keybox input{flex:1;min-width:160px;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}
+
+  .ft{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}
   .ft .sp{margin-left:auto}
-  .keybox{padding:10px;border-radius:10px;background:var(--bg2);font-size:12px;color:var(--sub)} .keybox input{width:100%;margin:6px 0;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}
-  .err{color:var(--warn);font-size:12px}
-  .toast{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:#1d1d1f;color:#fff;font-size:12px;pointer-events:none}
+  .toast{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:#1d1d1f;color:#fff;font-size:12px;pointer-events:none}
   `;
 
   let host = null, root = null, win = null, state = null;
@@ -245,15 +275,22 @@
       document.documentElement.append(host);
     }
     win?.remove();
-    state = { src, text: src.text, sps: GM_getValue('sps', 5.5), remote: null, busy: false, err: '' };
+    state = { src, text: src.text, sps: GM_getValue('sps', 5.5), remote: null, busy: false, err: '', hot: -1 };
     build();
-    // 위치: 선택 영역 아래 (없으면 오른쪽 위)
+    // 크기: 마지막으로 조절한 크기 기억, 처음엔 글 길이에 맞춰
+    const saved = GM_getValue('lensSize', null);
+    const W = Math.min(saved?.w || 520, innerWidth - 16);
+    const Hh = Math.min(saved?.h || Math.max(420, Math.min(640, 380 + Math.ceil(src.text.length / 40) * 22)), innerHeight - 16);
     const r = src.rect || src.el?.getBoundingClientRect?.();
-    const W = Math.min(440, innerWidth - 24);
-    const left = r ? Math.min(Math.max(12, r.left), innerWidth - W - 12) : innerWidth - W - 16;
-    const top = r ? (r.bottom + 12 + 480 < innerHeight ? r.bottom + 12 : Math.max(12, r.top - 12 - Math.min(560, innerHeight - 24))) : 72;
-    Object.assign(win.style, { left: `${left}px`, top: `${Math.max(12, top)}px` });
-    win.querySelector('textarea').focus();
+    const left = r ? Math.min(Math.max(8, r.left), innerWidth - W - 8) : innerWidth - W - 16;
+    let top = r ? r.bottom + 10 : 64;
+    if (top + Hh > innerHeight - 8) top = r ? Math.max(8, r.top - 10 - Hh) : 8;
+    if (top + Hh > innerHeight - 8) top = Math.max(8, innerHeight - Hh - 8);
+    Object.assign(win.style, { left: `${left}px`, top: `${top}px`, width: `${W}px`, height: `${Hh}px` });
+    // 크기 조절하면 기억
+    let rt = 0;
+    new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (win) GM_setValue('lensSize', { w: win.offsetWidth, h: win.offsetHeight }); }, 400); }).observe(win);
+    state.ta.focus();
   }
 
   function closeLens() { win?.remove(); win = null; state = null; }
@@ -268,10 +305,15 @@
   function build() {
     const ta = h('textarea', { placeholder: '여기에 입력하거나 붙여넣으세요', spellcheck: 'false' });
     ta.value = state.text;
-    const body = h('div', { class: 'body' });
+    const bd = h('div', { class: 'bd' });
+    const ed = h('div', { class: 'ed' }, bd, ta);
+    const meta = h('div', { class: 'meta' });
+    const res = h('div', { class: 'res' });
     const ft = h('div', { class: 'ft' });
-    const hd = h('div', { class: 'hd' }, h('b', { text: '텍스트 렌즈' }), h('button', { class: 'ghost', title: '닫기 (Esc)', onclick: closeLens }, '✕'));
-    win = h('div', { class: 'w' }, hd, body, ft);
+    const seg = h('div', { class: 'seg', title: '나레이션 속도' });
+    const hd = h('div', { class: 'hd' }, h('b', { text: '텍스트 렌즈' }), h('span', { class: 'sp' }), seg,
+      h('button', { class: 'ghost x', title: '닫기 (Esc)', onclick: closeLens }, '✕'));
+    win = h('div', { class: 'w' }, hd, meta, ed, res, ft);
     root.append(win);
 
     // 헤더 드래그
@@ -280,11 +322,10 @@
     hd.addEventListener('pointermove', (e) => { if (d) Object.assign(win.style, { left: `${e.clientX - d.x}px`, top: `${e.clientY - d.y}px` }); });
     hd.addEventListener('pointerup', () => { d = null; });
 
-    const dyn = h('div', { style: 'display:contents' });
-    body.append(ta, dyn);
+    ta.addEventListener('scroll', () => { bd.scrollTop = ta.scrollTop; });
     let t = 0;
-    ta.addEventListener('input', () => { state.text = ta.value; state.remote = null; clearTimeout(t); t = setTimeout(renderDyn, 150); });
-    state.ta = ta; state.dyn = dyn; state.ft = ft;
+    ta.addEventListener('input', () => { state.text = ta.value; state.remote = null; paintMarks(localCheck(state.text)); clearTimeout(t); t = setTimeout(renderDyn, 180); });
+    Object.assign(state, { ta, bd, meta, res, ft, seg });
     renderDyn();
   }
 
@@ -304,55 +345,96 @@
 
   function setText(v) { state.text = v; state.ta.value = v; state.remote = null; renderDyn(); }
 
+  // 글 상자 뒤에 걸린 곳 칠하기
+  function paintMarks(items) {
+    if (!state) return;
+    const { bd, text } = state;
+    const nodes = [];
+    let pos = 0;
+    items.filter((x) => !x.whole).forEach((x, k) => {
+      if (x.i < pos) return;
+      nodes.push(text.slice(pos, x.i));
+      nodes.push(h('mark', { class: `${x.len === 0 ? 'ins' : !x.auto ? 'sty' : ''} ${state.hot === k ? 'on' : ''}`, 'data-k': k }, x.len ? text.substr(x.i, x.len) : '​'));
+      pos = x.i + x.len;
+    });
+    nodes.push(text.slice(pos), '\n​');
+    bd.replaceChildren(...nodes);
+    bd.scrollTop = state.ta.scrollTop;
+  }
+
+  // 결과 항목 클릭 → 글 상자에서 그 위치 선택
+  function focusItem(x) {
+    const ta = state.ta;
+    ta.focus();
+    ta.setSelectionRange(x.i, x.i + x.len); // 크롬이 선택 위치로 스크롤해 줌 (뒤 배경은 scroll 이벤트로 따라감)
+  }
+
   function renderDyn() {
-    const { dyn, ft } = state;
+    if (!state) return; // 창을 닫은 뒤 늦게 도착한 갱신 무시
+    const { meta, res, ft } = state;
     const s = stats(state.text, state.sps);
     const items = allItems();
-    const fixable = items.filter((x) => x.auto && x.fix != null);
-    const st = (label, v) => h('div', { class: 'st' }, h('small', { text: label }), h('b', { text: v.toLocaleString() }));
-    dyn.replaceChildren(
-      h('div', { class: 'stats' }, st('글자 (공백 포함)', s.chars), st('공백 제외', s.noSpace), st('바이트', s.bytes), st('단어', s.words), st('문장', s.sentences), st('문단', s.paragraphs)),
-      h('div', { class: 'time' }, '읽기 ', h('b', { text: fmtSec(s.readSec) }), ' · 나레이션 ', h('b', { text: fmtSec(s.speakSec) }),
-        h('span', { class: 'sp' }), h('div', { class: 'seg' }, SPEEDS.map(([l, v]) => h('button', { class: state.sps === v ? 'on' : '', title: `초당 ${v}음절`, onclick: () => { state.sps = v; GM_setValue('sps', v); renderDyn(); } }, l)))));
+    const marks = items.filter((x) => !x.whole);
+    const fix = items.filter((x) => x.auto && x.fix != null);
+    const tips = items.filter((x) => !(x.auto && x.fix != null));
+    paintMarks(items);
 
-    if (state.text.trim()) {
-      // 미리보기: 걸린 곳 표시
-      const pv = h('div', { class: 'pv' });
-      let pos = 0;
-      for (const x of items.filter((y) => !y.whole)) {
-        if (x.i < pos) continue;
-        pv.append(state.text.slice(pos, x.i));
-        const m = h('mark', { class: x.len === 0 ? 'ins' : x.auto ? '' : 'style', title: `${x.cat}: ${x.note || ''}${x.fix != null ? ` → "${x.fix}"` : ''}` }, x.len ? state.text.substr(x.i, x.len) : '');
-        if (x.auto && x.fix != null) m.addEventListener('click', () => setText(applyFixes(state.text, [x])));
-        pv.append(m); pos = x.i + x.len;
-      }
-      pv.append(state.text.slice(pos));
-      const remoteNote = state.busy ? '바른 정밀 검사 중…' : state.remote ? `바른 정밀 검사 완료 (${state.remote.tokens || 0}어절)` : '내장 검사';
-      dyn.append(...[h('div', { class: 'sum' }, h('b', { text: items.length ? `${items.length}곳 확인` : '걸린 곳 없음' }), ` · 자동 수정 가능 ${fixable.length} · ${remoteNote}`),
-        state.err ? h('div', { class: 'err', text: `바른 검사 실패: ${state.err}` }) : null, pv].filter(Boolean));
-      const list = h('div', { class: 'list' });
-      items.slice(0, 80).forEach((x) => list.append(h('div', { class: 'it' },
+    // 요약 한 줄: 가장 많이 보는 숫자만 크게
+    const dot = () => h('span', { class: 'dot' });
+    meta.replaceChildren(
+      h('span', { class: 'big' }, h('b', { text: s.chars.toLocaleString() }), '자'), dot(),
+      h('span', {}, '공백 제외 ', h('b', { text: s.noSpace.toLocaleString() })), dot(),
+      h('span', { title: '한글 2바이트 기준 (공모전·문자)' }, h('b', { text: s.bytes.toLocaleString() }), ' B'), dot(),
+      h('span', { title: `단어 ${s.words} · 문장 ${s.sentences} · 문단 ${s.paragraphs}` }, `문장 ${s.sentences} · 문단 ${s.paragraphs}`),
+      h('span', { class: 'sp' }),
+      h('span', {}, '읽기 ', h('b', { text: fmtSec(s.readSec) })), dot(),
+      h('span', { title: `나레이션 속도: 초당 ${state.sps}음절 (위 오른쪽에서 변경)` }, '나레이션 ', h('b', { text: fmtSec(s.speakSec) })));
+    state.seg.replaceChildren(...SPEEDS.map(([l, v]) => h('button', { class: state.sps === v ? 'on' : '', title: `나레이션 속도: 초당 ${v}음절`, onclick: () => { state.sps = v; GM_setValue('sps', v); renderDyn(); } }, l)));
+
+    // 빈칸 넣기·한 글자 수정은 앞뒤 글자를 붙여 보여줌: "할수있다 → 할 수있다"
+    const view = (x) => {
+      if (x.whole || x.fix == null || (x.len >= 2 && x.fix.trim())) return [x.orig, x.fix];
+      const t = state.text;
+      let a = x.i, b = x.i + x.len;
+      while (a > 0 && x.i - a < 4 && !/\s/.test(t[a - 1])) a--;
+      while (b < t.length && b - (x.i + x.len) < 4 && !/\s/.test(t[b])) b++;
+      return [t.slice(a, b), t.slice(a, x.i) + x.fix + t.slice(x.i + x.len, b)];
+    };
+    const row = (x) => {
+      const k = marks.indexOf(x);
+      const [vo, vf] = view(x);
+      const el = h('div', { class: 'it', title: x.note || '', onclick: () => focusItem(x) },
         h('span', { class: `tag ${x.src === 'bareun' ? 'b' : ''}`, text: x.cat }),
-        h('div', { class: 'tx' },
-          h('div', { class: 'ch' }, x.whole ? `${x.orig.slice(0, 38)}…` : h('s', { text: x.orig || '∅' }), x.fix != null ? [' → ', h('ins', { text: x.fix === ' ' ? '(띄어쓰기)' : x.fix || '(삭제)' })] : null),
-          x.note ? h('div', { class: 'nt', text: x.note }) : null),
-        x.auto && x.fix != null ? h('button', { onclick: () => setText(applyFixes(state.text, [x])) }, '적용') : null)));
-      dyn.append(list);
-      if (!GM_getValue('bareunKey', '') ) {
-        const inp = h('input', { placeholder: 'koba-로 시작하는 API 키' });
-        dyn.append(h('div', { class: 'keybox' }, '정밀 맞춤법 검사는 바른(bareun.ai) API 키가 필요합니다. 가입·이메일 인증 후 "내정보"에서 확인. 키는 이 PC에만 저장됩니다.', inp,
-          h('button', { onclick: () => { GM_setValue('bareunKey', inp.value.trim()); renderDyn(); } }, '키 저장')));
-      }
+        h('div', { class: 'ch' }, x.whole ? `${x.orig.slice(0, 40)}…` : [h('s', { text: vo || '(빈칸)' }), x.fix != null ? [h('span', { class: 'arr', text: '→' }), h('ins', { text: vf.trim() ? vf : '(공백 삭제)' })] : null]),
+        x.auto && x.fix != null ? h('button', { onclick: (e) => { e.stopPropagation(); setText(applyFixes(state.text, [x])); } }, '적용') : h('span'),
+        x.note ? h('div', { class: 'nt', text: x.note }) : null);
+      el.addEventListener('mouseenter', () => { state.hot = k; paintMarks(items); });
+      el.addEventListener('mouseleave', () => { state.hot = -1; paintMarks(items); });
+      return el;
+    };
+    const status = state.busy ? h('span', {}, '바른 검사 중…') : state.err ? h('span', { class: 'err', text: state.err }) : state.remote ? h('span', { class: 'ok', text: `바른 검사 완료 · ${state.remote.tokens || 0}어절` }) : h('span', { text: '내장 검사' });
+    const kids = [];
+    if (!state.text.trim()) kids.push(h('div', { class: 'empty', text: '글을 입력하거나 붙여넣으면 바로 검사합니다.' }));
+    else {
+      kids.push(h('div', { class: 'sec' }, h('b', { text: fix.length ? `고칠 곳 ${fix.length}` : '고칠 곳 없음' }), h('span', { class: 'sp' }), status));
+      fix.forEach((x) => kids.push(row(x)));
+      if (tips.length) kids.push(h('details', {}, h('summary', {}, h('b', { text: `다듬을 곳 ${tips.length}` }), ' · 번역투·긴 문장·광고 표현 (제안만)'), ...tips.map(row)));
     }
+    if (!GM_getValue('bareunKey', '')) {
+      const inp = h('input', { placeholder: 'koba-로 시작하는 바른 API 키' });
+      kids.push(h('div', { class: 'keybox' }, h('span', { text: '정밀 검사용 바른(bareun.ai) API 키 — 이 PC에만 저장' }), inp,
+        h('button', { onclick: () => { GM_setValue('bareunKey', inp.value.trim()); renderDyn(); } }, '저장')));
+    }
+    res.replaceChildren(...kids);
 
     const canReplace = ['field', 'editable'].includes(state.src.kind);
     ft.replaceChildren(...[
-      h('button', { class: 'pri', disabled: !state.text.trim() || state.busy || !GM_getValue('bareunKey', ''), onclick: runRemote, title: '원문을 바른 서버로 보내 검사합니다' }, state.busy ? '검사 중…' : '정밀 검사 (바른)'),
-      h('button', { disabled: !fixable.length, onclick: applyAll }, `모두 적용${fixable.length ? ` ${fixable.length}` : ''}`),
+      h('button', { class: 'pri', disabled: !state.text.trim() || state.busy || !GM_getValue('bareunKey', ''), onclick: runRemote, title: '이때만 원문이 바른 서버로 전송됩니다' }, state.busy ? '검사 중…' : '정밀 검사'),
+      h('button', { disabled: !fix.length, onclick: applyAll }, fix.length ? `모두 적용 ${fix.length}` : '모두 적용'),
       h('span', { class: 'sp' }),
+      h('button', { class: 'ghost', title: 'Gemini/Claude 사이드패널에 붙여 넣을 교정 요청문', onclick: () => { GM_setClipboard(aiPrompt(state.text), 'text'); toast('AI 교정 요청문을 복사했습니다'); } }, 'AI 요청문'),
       h('button', { onclick: () => { GM_setClipboard(state.text, 'text'); toast('복사했습니다'); } }, '복사'),
-      canReplace ? h('button', { onclick: replaceSource, title: '원래 입력칸의 선택 부분을 지금 글로 바꿉니다' }, '바꿔 넣기') : null,
-      h('button', { class: 'ghost', title: 'Gemini/Claude 사이드패널에 붙여 넣을 교정 요청문', onclick: () => { GM_setClipboard(aiPrompt(state.text), 'text'); toast('AI 교정 요청문을 복사했습니다'); } }, 'AI 요청문')].filter(Boolean));
+      canReplace ? h('button', { onclick: replaceSource, title: '원래 입력칸의 선택 부분을 지금 글로 바꿉니다' }, '바꿔 넣기') : null].filter(Boolean));
   }
 
   // 바른 결과가 있으면 그 교정문을 바탕으로, 남은 내장 자동 수정까지 한 번에
