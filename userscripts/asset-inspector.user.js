@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.4.0
+// @version      1.5.0
 // @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
@@ -42,6 +42,9 @@ Alt+클릭     라이트박스 (투명 막·배경 이미지까지)
              유튜브 썸네일(재생 미리보기 중이어도)은 최고화질 썸네일로
 Alt+K        스포이드 (화면 어디서나 색 추출)
 Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
+Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에서는 G)
+             보드: 비율·최소 크기 필터, 타일 크기(Ctrl+휠, +/-), 끌어서 순서 변경,
+             Ctrl+클릭/Shift+클릭 선택 · Delete 빼기 · Ctrl+Z 되돌리기 · P 발표 모드 · 보드 저장
 
 맥은 Alt 대신 Option.`;
 
@@ -325,6 +328,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     left: 'M15 5l-7 7 7 7',
     minus: 'M5 12h14',
     strip: 'M3 6h18v12H3zM8 6v12M16 6v12',
+    grid: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
     plus: 'M12 5v14M5 12h14',
     right: 'M9 5l7 7-7 7',
     rotate: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
@@ -464,6 +468,33 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   .vbar .info .l2{display:flex;gap:8px;margin-top:2px;font-size:11.5px;color:#a1a1aa;font-variant-numeric:tabular-nums}
   .vbar .badge{padding:1px 7px;border-radius:999px;font-size:11px;font-weight:650;background:rgba(255,255,255,.12);color:#d4d4d8}
   .vbar .badge:empty{display:none} .vbar .badge.ok{background:rgba(48,209,88,.2);color:#4ade80}
+  .board{position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;background:#111113;color:#e8e8ea;animation:vin .15s ease}
+  .bhd{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;background:rgba(17,17,19,.94);border-bottom:1px solid rgba(255,255,255,.08)}
+  .board button{background:rgba(255,255,255,.08);color:#e8e8ea} .board button:hover{background:rgba(255,255,255,.15)}
+  .board button.pri{background:#0a84ff;color:#fff} .board button.ghost{background:transparent;color:#a1a1aa} .board button.ghost:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .board button:disabled{opacity:.4;cursor:default}
+  .btitle{display:flex;flex-direction:column;line-height:1.25;margin-right:6px} .btitle b{font-size:14px} .bcount{font-size:11.5px;color:#a1a1aa;font-variant-numeric:tabular-nums}
+  .bgrp{display:flex;align-items:center;gap:6px;color:#a1a1aa} .bgrp b{color:#fff;font-size:12.5px} .blbl,.bval{font-size:11.5px;color:#a1a1aa} .bval{min-width:46px}
+  .bseg{display:inline-flex;padding:2px;border-radius:9px;background:rgba(255,255,255,.08)}
+  .bseg button{height:26px;padding:0 10px;font-size:12px;background:transparent;color:#a1a1aa} .bseg button.on{background:#3a3a3e;color:#fff}
+  .board input[type=range]{width:110px;margin:0;accent-color:#0a84ff}
+  .bhd .sp{margin-left:auto}
+  .bgrid{flex:1;overflow-y:auto;padding:14px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+  .bin{position:relative}
+  .tile{position:absolute;border-radius:10px;overflow:hidden;background:#1c1c1e;cursor:zoom-in;transition:left .22s,top .22s,width .22s,height .22s;user-select:none;touch-action:none}
+  .tile img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .tile.dragging{transition:none;z-index:5;cursor:grabbing;box-shadow:0 18px 40px rgba(0,0,0,.6);opacity:.92}
+  .tile.sel{outline:3px solid #0a84ff;outline-offset:-3px}
+  .board .tsel,.board .tx{position:absolute;top:7px;width:26px;height:26px;padding:0;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;opacity:0;transition:opacity .15s}
+  .board .tsel{left:7px;color:transparent;border:1.5px solid rgba(255,255,255,.9)} .board .tx{right:7px}
+  .tile:hover .tsel,.tile:hover .tx,.tile.sel .tsel{opacity:1}
+  .board .tile.sel .tsel{background:#0a84ff;border-color:#0a84ff;color:#fff}
+  .tinfo{position:absolute;left:7px;bottom:7px;padding:1px 7px;border-radius:6px;background:rgba(0,0,0,.62);font-size:11px;color:#e8e8ea;opacity:0;transition:opacity .15s;pointer-events:none}
+  .tinfo:empty{display:none} .tile:hover .tinfo{opacity:1}
+  .board.present{background:#000} .board.present .bhd{display:none} .board.present .bgrid{padding:6px}
+  .board.present .tsel,.board.present .tx,.board.present .tinfo{display:none}
+  .bhint{position:absolute;left:50%;top:18px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(28,28,30,.88);color:#fff;font-size:12.5px;opacity:0;transition:opacity .3s;pointer-events:none}
+  .bhint.show{opacity:1}
   .vstrip{position:absolute;left:14px;right:14px;bottom:82px;width:fit-content;max-width:calc(100% - 28px);margin:0 auto;display:none;gap:6px;padding:6px;border-radius:14px;overflow-x:auto;
     background:rgba(30,30,33,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
   .has-strip .vstrip{display:flex}
@@ -946,7 +977,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       grp(h('div', { class: 'info' }, h('div', { class: 'l1' }, res, badge), h('div', { class: 'l2' }, fmtTxt, count))),
       grp(ib('minus', '', () => lb.zoomCenter(0.8), 'icon', '축소 (-)'), zoomTxt, ib('plus', '', () => lb.zoomCenter(1.25), 'icon', '확대 (+)'),
         ib('fit', '', () => fitView(), 'icon', '화면 맞춤 (F)'), h('button', { class: 'txt', title: '실제 크기 100% (1)', onclick: (e) => { e.stopPropagation(); lb.oneToOne(); } }, '1:1')),
-      grp(ib('rotate', '', () => lb.rotate(), 'icon', '90° 회전 (R)'), ib('flip', '', () => lb.flip(), 'icon', '좌우 반전 (H)'), ...(items.length > 1 ? [stripBtn] : [])),
+      grp(ib('rotate', '', () => lb.rotate(), 'icon', '90° 회전 (R)'), ib('flip', '', () => lb.flip(), 'icon', '좌우 반전 (H)'), ...(items.length > 1 ? [stripBtn, ib('grid', '보드', () => openBoard(), '', '레퍼런스 보드 (G)')] : [])),
       grp(ib('download', '저장', () => { if (S.best) download({ url: S.best.url, type: 'img' }, S.i).then(() => toast('저장 시작')); }, 'pri', '원본 저장'),
         ib('copy', '', () => S.best && copy(S.best.url, '이미지 링크 복사'), 'icon', '링크 복사'),
         ib('open', '', () => S.best && window.open(S.best.url, '_blank'), 'icon', '새 탭에서 열기')));
@@ -980,7 +1011,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
       S.s = ns; layout();
     }
     Object.assign(lb, {
-      fitView, nav,
+      fitView, nav, show, thumbOf,
       rotate: () => { S.rot = (S.rot + 90) % 360; fitView(); },
       flip: () => { S.flip *= -1; layout(); },
       zoomCenter: (f) => zoomAt(innerWidth / 2, stageH() / 2, S.s * f),
@@ -1060,11 +1091,298 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
 
   function closeLightbox() {
     if (!lb) return;
+    closeBoard();
     window.removeEventListener('resize', lb.onResize);
     lb.root.remove();
     lb = null;
     if (!panel?.isConnected) showFab();
   }
+
+  /* ───────── 레퍼런스 보드 (라이트박스 위 핀터레스트형 그리드) ───────── */
+  const AR = { all: '전체', h: '가로', v: '세로', sq: '정방형' };
+  // 같은 이미지의 다른 크기 주소를 하나로 보기 위한 키
+  const dupKey = (u) => {
+    if (!u) return '';
+    try {
+      const x = new URL(upgrade(u) || u);
+      ['w', 'h', 'width', 'height', 'type', 'name', 'format', 'quality', 'q', 'size', 'resize', 'fit', 'dpr', 'crop', 'sqp', 'rs', 'auto'].forEach((k) => x.searchParams.delete(k));
+      const path = x.pathname.replace(/-\d{2,4}x\d{2,4}(?=\.\w+$)/, '').replace(/\/(?:default|hqdefault|mqdefault|sddefault|maxresdefault|hq720)\.(?:jpg|webp)$/, '/yt');
+      return `${x.host}${path}${x.search}`.toLowerCase();
+    } catch (_) { return u; }
+  };
+
+  let bd = null;
+  function openBoard() {
+    if (!lb || bd) return;
+    const S = lb.S;
+    S.items = S.items.map((it) => (it && it.sources ? it : entryOf(it)));
+    const items = S.items;
+    const B = {
+      order: items.map((_, i) => i), removed: new Set(), sel: new Set(), undo: [],
+      ar: 'all', min: 0, W: GM_getValue('boardW', 220), present: false, dup: new Set(),
+    };
+    // 중복: 먼저 나온 것을 남김
+    const seen = new Map();
+    items.forEach((it, i) => { const k = dupKey(lb.thumbOf(it) || it.sources[0]); if (!k) return; if (seen.has(k)) B.dup.add(i); else seen.set(k, i); });
+
+    const grid = h('div', { class: 'bgrid' });
+    const inner = h('div', { class: 'bin' });
+    grid.append(inner);
+    const tiles = items.map((it, i) => {
+      const im = h('img', { src: lb.thumbOf(it) || '', loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' });
+      const info = h('span', { class: 'tinfo' });
+      const t = h('div', { class: 'tile', 'data-i': i }, im,
+        h('button', { class: 'tsel', title: '선택 (Ctrl+클릭)' }, icon('check', 13)),
+        h('button', { class: 'tx', title: '보드에서 빼기 (Delete)' }, icon('close', 13)),
+        info);
+      im.addEventListener('load', () => { if (!it.best || im.src !== it.best.url) it.nat = { w: im.naturalWidth, h: im.naturalHeight }; tileInfo(i); scheduleLayout(); });
+      return t;
+    });
+    inner.append(...tiles);
+
+    const dims = (i) => { const it = items[i]; return it.best ? { w: it.best.w, h: it.best.h } : it.nat || (it.boxW ? { w: it.boxW, h: it.boxH } : null); };
+    const ratio = (i) => { const d = dims(i); return d && d.w && d.h ? d.w / d.h : null; };
+    function tileInfo(i) {
+      const d = dims(i), it = items[i];
+      tiles[i].querySelector('.tinfo').textContent = d ? `${d.w}×${d.h}${it.best && it.best.w > (it.boxW || 0) * 1.05 ? ' · 원본' : ''}` : '';
+    }
+    const visible = (i) => {
+      if (B.removed.has(i) || B.dup.has(i)) return false;
+      const r = ratio(i), d = dims(i);
+      if (B.ar !== 'all' && r) { if (B.ar === 'h' && r < 1.15) return false; if (B.ar === 'v' && r > 0.87) return false; if (B.ar === 'sq' && (r < 0.87 || r > 1.15)) return false; }
+      if (B.min && d && Math.max(d.w, d.h) < B.min) return false;
+      return true;
+    };
+
+    // 배치: 가장 짧은 열부터 채움 (왼→오 순서 유지)
+    let raf = 0;
+    function scheduleLayout() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; layout(); }); }
+    function layout() {
+      const gap = B.present ? 6 : 10;
+      const cw = inner.clientWidth;
+      const cols = Math.max(1, Math.floor((cw + gap) / (B.W + gap)));
+      const colW = (cw - gap * (cols - 1)) / cols;
+      const hts = new Array(cols).fill(0);
+      let n = 0;
+      for (const i of B.order) {
+        const t = tiles[i];
+        if (!visible(i)) { t.style.display = 'none'; continue; }
+        n++;
+        const hh = colW / (ratio(i) || 1);
+        const c = hts.indexOf(Math.min(...hts));
+        Object.assign(t.style, { display: '', left: `${c * (colW + gap)}px`, top: `${hts[c]}px`, width: `${colW}px`, height: `${hh}px` });
+        t.classList.toggle('sel', B.sel.has(i));
+        hts[c] += hh + gap;
+      }
+      inner.style.height = `${Math.max(0, ...hts)}px`;
+      countTxt.textContent = `${n}장${B.dup.size ? ` · 중복 ${B.dup.size} 숨김` : ''}${B.removed.size ? ` · 뺀 것 ${B.removed.size}` : ''}`;
+      selTxt.textContent = B.sel.size ? `${B.sel.size}개 선택` : '';
+      selGrp.style.display = B.sel.size ? '' : 'none';
+      undoBtn.disabled = !B.undo.length;
+      upgradeQueue();
+    }
+
+    // 타일이 커지면 그 타일만 원본으로 (보이는 것만, 동시에 3개까지)
+    const io = new IntersectionObserver((ents) => ents.forEach((e) => { const i = +e.target.dataset.i; if (e.isIntersecting) wantHi.add(i); else wantHi.delete(i); }), { root: grid, rootMargin: '300px' });
+    tiles.forEach((t) => io.observe(t));
+    const wantHi = new Set(); let busy = 0;
+    function upgradeQueue() {
+      for (const i of wantHi) {
+        if (busy >= 3) return;
+        const it = items[i], t = tiles[i];
+        if (it.best || it.hiTried || t.style.display === 'none') continue;
+        const im = t.querySelector('img');
+        if (im.naturalWidth && im.naturalWidth >= t.offsetWidth * devicePixelRatio * 0.9) continue;
+        it.hiTried = true; busy++;
+        bestOf(it).then((b) => {
+          busy--;
+          if (b) { it.best = b; if (b.w > (im.naturalWidth || 0)) im.src = b.url; tileInfo(i); scheduleLayout(); }
+          upgradeQueue();
+        });
+      }
+    }
+    grid.addEventListener('scroll', () => setTimeout(upgradeQueue, 120), { passive: true });
+
+    // 상단 막대
+    const countTxt = h('span', { class: 'bcount' });
+    const selTxt = h('b');
+    const arSeg = h('div', { class: 'bseg' }, Object.entries(AR).map(([k, l]) => h('button', { class: B.ar === k ? 'on' : '', onclick: (e) => { B.ar = k; [...arSeg.children].forEach((b) => b.classList.toggle('on', b === e.currentTarget)); layout(); } }, l)));
+    const minLbl = h('span', { class: 'bval', text: '전체' });
+    const minR = h('input', { type: 'range', min: 0, max: 1600, step: 100, value: 0, title: '최소 크기' });
+    minR.addEventListener('input', () => { B.min = +minR.value; minLbl.textContent = B.min ? `${B.min}px↑` : '전체'; layout(); });
+    const sizeR = h('input', { type: 'range', min: 120, max: 520, step: 10, value: B.W, title: '타일 크기 (Ctrl+휠, +/-)' });
+    const setW = (w) => { B.W = Math.max(120, Math.min(520, Math.round(w))); sizeR.value = B.W; GM_setValue('boardW', B.W); layout(); };
+    sizeR.addEventListener('input', () => setW(+sizeR.value));
+    const removeSel = () => { if (!B.sel.size) return; B.undo.push([...B.sel]); B.sel.forEach((i) => B.removed.add(i)); B.sel.clear(); layout(); };
+    const undo = () => { const last = B.undo.pop(); if (!last) return; last.forEach((i) => B.removed.delete(i)); layout(); };
+    const undoBtn = h('button', { title: '되돌리기 (Ctrl+Z)', onclick: undo }, '되돌리기');
+    const selGrp = h('div', { class: 'bgrp' }, selTxt,
+      h('button', { onclick: removeSel, title: 'Delete' }, '빼기'),
+      h('button', { class: 'ghost', onclick: () => { B.sel.clear(); layout(); } }, '해제'));
+    const saveBtn = h('button', { class: 'pri', onclick: () => saveBoard() }, icon('download'), h('span', { text: '보드 저장' }));
+    const top = h('div', { class: 'bhd' },
+      h('button', { class: 'ghost', title: '크게 보기로 (G)', onclick: closeBoard }, icon('left'), h('span', { text: '크게 보기' })),
+      h('div', { class: 'btitle' }, h('b', { text: '레퍼런스 보드' }), countTxt),
+      h('div', { class: 'bgrp' }, arSeg),
+      h('label', { class: 'bgrp' }, h('span', { class: 'blbl', text: '최소' }), minR, minLbl),
+      h('label', { class: 'bgrp' }, icon('image', 14), sizeR, icon('image', 19)),
+      selGrp, h('span', { class: 'sp' }), undoBtn,
+      h('button', { title: '발표 모드 (P)', onclick: () => present(true) }, '발표'),
+      saveBtn,
+      ib('close', '', () => closeLightbox(), 'ghost icon', '모두 닫기'));
+    const hint = h('div', { class: 'bhint', text: '발표 모드 · Esc로 나가기' });
+    const root3 = h('div', { class: 'board' }, top, grid, hint);
+    wrap.append(root3);
+    bd = { root: root3, B, layout, removeSel, undo, setW, present, items };
+
+    // 타일 조작: 클릭 = 크게 보기, Ctrl/Shift/동그라미 = 선택, ✕ = 빼기, 끌기 = 순서 바꾸기
+    let drag = null, lastSel = -1;
+    inner.addEventListener('pointerdown', (e) => {
+      const t = e.target.closest('.tile');
+      if (!t || e.button || e.target.closest('button')) return;
+      drag = { t, i: +t.dataset.i, x: e.clientX, y: e.clientY, moved: false };
+    });
+    window.addEventListener('pointermove', bd.onMove = (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+      if (!drag.moved) { drag.moved = true; drag.t.classList.add('dragging'); drag.t.setPointerCapture?.(e.pointerId); }
+      drag.t.style.transform = `translate(${dx}px, ${dy}px)`;
+      // 애니메이션 중인 위치가 아니라 각 타일의 "도착 자리"(style 값)로 판단 → 순서가 흔들리지 않음
+      const ir = inner.getBoundingClientRect(), px = e.clientX - ir.left, py = e.clientY - ir.top;
+      const over = tiles.find((t) => t !== drag.t && t.style.display !== 'none' && px >= parseFloat(t.style.left) && px <= parseFloat(t.style.left) + parseFloat(t.style.width)
+        && py >= parseFloat(t.style.top) && py <= parseFloat(t.style.top) + parseFloat(t.style.height));
+      if (!over) return;
+      const j = +over.dataset.i, after = px > parseFloat(over.style.left) + parseFloat(over.style.width) / 2;
+      const want = B.order.filter((k) => k !== drag.i);
+      want.splice(want.indexOf(j) + (after ? 1 : 0), 0, drag.i);
+      if (want.join() === B.order.join()) return;
+      B.order = want;
+      const bx = parseFloat(drag.t.style.left), by = parseFloat(drag.t.style.top);
+      layout();
+      drag.x += parseFloat(drag.t.style.left) - bx; drag.y += parseFloat(drag.t.style.top) - by;
+      drag.t.style.transform = `translate(${e.clientX - drag.x}px, ${e.clientY - drag.y}px)`;
+    });
+    window.addEventListener('pointerup', bd.onUp = () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      d.t.classList.remove('dragging'); d.t.style.transform = '';
+      if (d.moved) { d.t.dataset.justDragged = '1'; setTimeout(() => delete d.t.dataset.justDragged, 0); layout(); }
+    });
+    inner.addEventListener('click', (e) => {
+      const t = e.target.closest('.tile');
+      if (!t || t.dataset.justDragged) return;
+      const i = +t.dataset.i;
+      if (e.target.closest('.tx')) { B.undo.push([i]); B.removed.add(i); B.sel.delete(i); layout(); return; }
+      if (e.target.closest('.tsel') || e.ctrlKey || e.metaKey) { B.sel.has(i) ? B.sel.delete(i) : B.sel.add(i); lastSel = i; layout(); return; }
+      if (e.shiftKey && lastSel >= 0) {
+        const vis = B.order.filter(visible), a = vis.indexOf(lastSel), b2 = vis.indexOf(i);
+        vis.slice(Math.min(a, b2), Math.max(a, b2) + 1).forEach((k) => B.sel.add(k)); layout(); return;
+      }
+      closeBoard(); lb.show(i);
+    });
+    grid.addEventListener('wheel', (e) => { e.stopPropagation(); if (e.ctrlKey) { e.preventDefault(); setW(B.W * Math.exp(-e.deltaY * 0.002)); } }, { passive: false });
+
+    function present(on) {
+      B.present = on;
+      root3.classList.toggle('present', on);
+      if (on) { root3.requestFullscreen?.().catch(() => {}); hint.classList.add('show'); setTimeout(() => hint.classList.remove('show'), 2200); }
+      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      setTimeout(layout, 60);
+    }
+    document.addEventListener('fullscreenchange', bd.onFs = () => { if (!document.fullscreenElement && B.present) present(false); });
+    window.addEventListener('resize', bd.onResize = scheduleLayout);
+    layout();
+
+    /* ── 저장: 다운로드/보드이름/ 에 원본 + board.html (오프라인으로 같은 배치) ── */
+    async function saveBoard() {
+      const list = (B.sel.size ? B.order.filter((i) => B.sel.has(i)) : B.order).filter(visible);
+      if (!list.length) { toast('저장할 이미지가 없습니다'); return; }
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-T:]/g, '').replace(/^(\d{8})/, '$1_');
+      const name = prompt(`보드 이름 (다운로드 폴더 안에 이 이름의 폴더로 저장)\n${list.length}장`, `ref_${HOST.replace(/[^\w.-]/g, '')}_${stamp}`);
+      if (!name) return;
+      const folder = name.replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || 'board';
+      saveBtn.disabled = true;
+      const out = [];
+      let ok = 0;
+      for (let n = 0; n < list.length; n++) {
+        const it = items[list[n]];
+        saveBtn.lastChild.textContent = `저장 중 ${n + 1}/${list.length}`;
+        const b = it.best || (await bestOf(it)) || null;
+        const url = b?.url || lb.thumbOf(it);
+        const ext = (url.split('?')[0].match(/\.(jpe?g|png|webp|gif|avif)$/i) || [, 'jpg'])[1].toLowerCase();
+        const file = `${String(n + 1).padStart(3, '0')}.${ext}`;
+        const saved = await new Promise((res) => GM_download({ url, name: `${folder}/${file}`, onload: () => res(true), onerror: () => res(false), ontimeout: () => res(false) }));
+        if (saved) ok++;
+        const d = b ? { w: b.w, h: b.h } : dims(list[n]) || { w: 1, h: 1 };
+        out.push({ file: saved ? file : null, remote: url, w: d.w, h: d.h });
+      }
+      const html = boardHtml(folder, out);
+      const htmlOk = await new Promise((res) => GM_download({ url: `data:text/html;charset=utf-8,${encodeURIComponent(html)}`, name: `${folder}/board.html`, onload: () => res(true), onerror: () => res(false) }));
+      if (!htmlOk) { // 폴더 저장이 막힌 환경: 보드 파일만 따로 (이미지는 원래 주소로 표시)
+        const a = h('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: `${folder}.html` });
+        document.documentElement.append(a); a.click(); a.remove();
+      }
+      saveBtn.disabled = false; saveBtn.lastChild.textContent = '보드 저장';
+      toast(htmlOk ? `저장 완료 · 다운로드/${folder}/ (${ok}/${list.length}장 + board.html)` : `이미지 ${ok}/${list.length}장 · 보드 파일은 ${folder}.html로 따로 저장됨 (Tampermonkey 다운로드 설정 확인)`);
+    }
+  }
+
+  function boardHtml(title, items) {
+    const data = JSON.stringify({ title, src: location.href, page: document.title, at: new Date().toLocaleString('ko-KR'), items }).replace(/</g, '\\u003c');
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title.replace(/</g, '')}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111113;color:#e8e8ea;font:13px/1.5 -apple-system,"Pretendard","Malgun Gothic",sans-serif}
+header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 18px;background:rgba(17,17,19,.86);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.08)}
+header b{font-size:15px}header a{color:#7cc0ff;text-decoration:none}header .sp{margin-left:auto}header input{accent-color:#0a84ff}
+main{position:relative;margin:14px 18px}.t{position:absolute;border-radius:8px;overflow:hidden;background:#1c1c1e;cursor:zoom-in}
+.t img{width:100%;height:100%;object-fit:cover;display:block}.t span{position:absolute;left:6px;bottom:6px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.6);font-size:11px;opacity:0;transition:opacity .15s}
+.t:hover span{opacity:1}#lb{position:fixed;inset:0;z-index:9;display:none;background:rgba(0,0,0,.92);align-items:center;justify-content:center}#lb img{max-width:96vw;max-height:94vh}
+#lb.on{display:flex}
+</style></head><body><header><b></b><span id="c"></span><a id="s" target="_blank" rel="noopener">원본 페이지</a><span id="d"></span><span class="sp"></span><label>크기 <input id="z" type="range" min="120" max="520" value="240"></label></header>
+<main id="m"></main><div id="lb"><img alt=""></div>
+<script>
+const D=${data};document.querySelector('header b').textContent=D.title;document.getElementById('c').textContent=D.items.length+'장';
+const s=document.getElementById('s');s.href=D.src;s.title=D.page;document.getElementById('d').textContent=D.at;
+const m=document.getElementById('m'),z=document.getElementById('z'),lb=document.getElementById('lb'),li=lb.querySelector('img');let cur=0;
+const T=D.items.map((it,i)=>{const t=document.createElement('div');t.className='t';const im=document.createElement('img');im.loading='lazy';im.src=it.file||it.remote;
+im.onerror=()=>{if(it.file&&im.src.indexOf(it.remote)<0)im.src=it.remote};const c=document.createElement('span');c.textContent=it.w+'×'+it.h;t.append(im,c);t.onclick=()=>open(i);m.append(t);return t});
+function lay(){const W=+z.value,g=10,cw=m.clientWidth,n=Math.max(1,Math.floor((cw+g)/(W+g))),cwid=(cw-g*(n-1))/n,h=new Array(n).fill(0);
+D.items.forEach((it,i)=>{const hh=cwid*(it.h/it.w||1),c=h.indexOf(Math.min(...h));Object.assign(T[i].style,{left:c*(cwid+g)+'px',top:h[c]+'px',width:cwid+'px',height:hh+'px'});h[c]+=hh+g});m.style.height=Math.max(...h)+'px'}
+function open(i){cur=(i+D.items.length)%D.items.length;const it=D.items[cur];li.src=it.file||it.remote;li.onerror=()=>{if(li.src.indexOf(it.remote)<0)li.src=it.remote};lb.classList.add('on')}
+lb.onclick=()=>lb.classList.remove('on');addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;if(e.key==='Escape')lb.classList.remove('on');if(e.key==='ArrowRight')open(cur+1);if(e.key==='ArrowLeft')open(cur-1)});
+z.oninput=lay;addEventListener('resize',lay);lay();
+</` + `script></body></html>`;
+  }
+
+  function closeBoard() {
+    if (!bd) return;
+    window.removeEventListener('pointermove', bd.onMove);
+    window.removeEventListener('pointerup', bd.onUp);
+    window.removeEventListener('resize', bd.onResize);
+    document.removeEventListener('fullscreenchange', bd.onFs);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    bd.root.remove();
+    bd = null;
+  }
+
+  // 보드 단축키 (라이트박스 단축키보다 먼저 처리)
+  window.addEventListener('keydown', (e) => {
+    if (!bd || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const B = bd.B;
+    let act = null;
+    if ((e.ctrlKey || e.metaKey) && k === 'z') act = bd.undo;
+    else if ((e.ctrlKey || e.metaKey) && k === 'a') act = () => { B.order.forEach((i) => { if (bd.root.querySelector(`.tile[data-i="${i}"]`).style.display !== 'none') B.sel.add(i); }); bd.layout(); };
+    else if (!e.ctrlKey && !e.metaKey) act = {
+      escape: () => (B.present ? bd.present(false) : B.sel.size ? (B.sel.clear(), bd.layout()) : closeBoard()),
+      g: closeBoard, p: () => bd.present(!B.present), delete: bd.removeSel, backspace: bd.removeSel,
+      '+': () => bd.setW(B.W * 1.15), '=': () => bd.setW(B.W * 1.15), '-': () => bd.setW(B.W / 1.15),
+    }[k];
+    if (!act) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    act();
+  }, true);
 
   // 라이트박스 단축키 (열려 있는 동안 사이트 단축키는 막음)
   window.addEventListener('keydown', (e) => {
@@ -1072,7 +1390,7 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
     const k = e.key.toLowerCase();
     const map = {
       escape: closeLightbox, arrowleft: () => lb.nav(-1), arrowright: () => lb.nav(1),
-      f: lb.fitView, 1: lb.oneToOne, r: lb.rotate, h: lb.flip,
+      f: lb.fitView, 1: lb.oneToOne, r: lb.rotate, h: lb.flip, g: () => lb.S.items.length > 1 && openBoard(),
       '+': () => lb.zoomCenter(1.25), '=': () => lb.zoomCenter(1.25), '-': () => lb.zoomCenter(0.8),
     };
     if (!map[k]) return;
@@ -1198,7 +1516,14 @@ Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
   window.addEventListener('keydown', (e) => {
     if (fontMode && e.key === 'Escape') { e.preventDefault(); setFontMode(false); return; }
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTyping(e)) return;
-    const act = { KeyI: () => togglePanel(), KeyK: eyedrop, KeyT: () => setFontMode(!fontMode) }[e.code];
+    const act = {
+      KeyI: () => togglePanel(), KeyK: eyedrop, KeyT: () => setFontMode(!fontMode),
+      KeyG: () => { // 페이지 이미지로 바로 레퍼런스 보드
+        const g = galleryFor(document.body);
+        if (g.length < 2) { toast('보드로 볼 이미지가 2장 이상 필요합니다'); return; }
+        openLightbox(g, 0); openBoard();
+      },
+    }[e.code];
     if (!act) return;
     e.preventDefault(); e.stopImmediatePropagation();
     act();
