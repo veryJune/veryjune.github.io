@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.5.0
+// @version      1.6.0
 // @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
@@ -12,10 +12,12 @@
 // @run-at       document-start
 // @noframes
 // @grant        GM_download
+// @grant        GM_xmlhttpRequest
 // @grant        GM_setClipboard
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @connect      *
 // @updateURL    https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/asset-inspector.user.js
 // @downloadURL  https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/asset-inspector.user.js
 // ==/UserScript==
@@ -44,7 +46,8 @@ Alt+K        스포이드 (화면 어디서나 색 추출)
 Alt+T        글꼴 검사 모드 (클릭=CSS 복사, Esc=종료)
 Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에서는 G)
              보드: 비율·최소 크기 필터, 타일 크기(Ctrl+휠, +/-), 끌어서 순서 변경,
-             Ctrl+클릭/Shift+클릭 선택 · Delete 빼기 · Ctrl+Z 되돌리기 · P 발표 모드 · 보드 저장
+             Ctrl+클릭/Shift+클릭 선택 · Delete 빼기 · Ctrl+Z 되돌리기
+             P 발표 모드(사진 클릭 = 그 자리에서 크게, ← → 보드 순서) · 보드 저장(폴더 선택 / ZIP)
 
 맥은 Alt 대신 Option.`;
 
@@ -495,6 +498,16 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
   .board.present .tsel,.board.present .tx,.board.present .tinfo{display:none}
   .bhint{position:absolute;left:50%;top:18px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(28,28,30,.88);color:#fff;font-size:12.5px;opacity:0;transition:opacity .3s;pointer-events:none}
   .bhint.show{opacity:1}
+  .pview{position:absolute;inset:0;z-index:6;display:none;align-items:center;justify-content:center;background:#000;cursor:pointer}
+  .pview.on{display:flex} .pview img{max-width:100%;max-height:100%;object-fit:contain;animation:vin .2s ease}
+  .pcount{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,.45);font-size:12px;font-variant-numeric:tabular-nums}
+  .board.present.idle,.board.present.idle *{cursor:none!important}
+  .bmodal{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
+  .bbox{width:min(460px,92vw);display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:16px;background:#1c1c1e;border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .bbox b{font-size:15px} .bbox label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#a1a1aa}
+  .bbox input{height:38px;padding:0 11px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#111113;color:#fff;font:inherit;font-size:13.5px;outline:none}
+  .bbox input:focus{border-color:#0a84ff} .bbox p{margin:0;font-size:12px;line-height:1.55;color:#a1a1aa}
+  .bmsg{min-height:18px;font-size:12.5px;color:#7cc0ff} .brow{display:flex;gap:8px;justify-content:flex-end}
   .vstrip{position:absolute;left:14px;right:14px;bottom:82px;width:fit-content;max-width:calc(100% - 28px);margin:0 auto;display:none;gap:6px;padding:6px;border-radius:14px;overflow-x:auto;
     background:rgba(30,30,33,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
   .has-strip .vstrip{display:flex}
@@ -945,7 +958,11 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     const badge = h('span', { class: 'badge' });
     const count = h('span', { class: 'count' });
     const zoomTxt = h('button', { class: 'zoom', title: '클릭: 화면 맞춤 ↔ 100%' }, '100%');
-    const nav = (d) => { if (S.items.length > 1) show((S.i + d + S.items.length) % S.items.length); };
+    const nav = (d) => {
+      const L = S.navList && S.navList.includes(S.i) ? S.navList : null; // 보드에서 왔으면 보드 순서·필터대로
+      if (L) { if (L.length > 1) show(L[(L.indexOf(S.i) + d + L.length) % L.length]); }
+      else if (S.items.length > 1) show((S.i + d + S.items.length) % S.items.length);
+    };
     // 좌우 가장자리 전체가 넘기기 영역 (버튼만 정확히 누르지 않아도 됨)
     const zoneL = h('div', { class: 'vzone l', title: '이전 (←)' }, h('span', { class: 'arrow' }, icon('left', 26)));
     const zoneR = h('div', { class: 'vzone r', title: '다음 (→)' }, h('span', { class: 'arrow' }, icon('right', 26)));
@@ -1025,7 +1042,8 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       const entry = raw && raw.sources ? raw : entryOf(raw);
       S.items[i] = entry;
       S.best = entry.best || null;
-      count.textContent = S.items.length > 1 ? `${i + 1} / ${S.items.length}` : '';
+      const L = S.navList && S.navList.includes(i) ? S.navList : null;
+      count.textContent = L ? `${L.indexOf(i) + 1} / ${L.length}` : S.items.length > 1 ? `${i + 1} / ${S.items.length}` : '';
       markStrip();
       zoneL.style.display = zoneR.style.display = S.items.length > 1 ? '' : 'none';
       // 1) 지금 보이는 이미지를 "표시 크기"로 먼저 띄우고 2) 원본을 찾으면 같은 화면 크기로 교체
@@ -1111,19 +1129,73 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     } catch (_) { return u; }
   };
 
+  /* ── 이미지 원본 바이트 받기 (다른 사이트 이미지도: Tampermonkey 통로 사용) ── */
+  function fetchBlob(url) {
+    if (!url) return Promise.resolve(null);
+    if (/^(data|blob):/.test(url)) return fetch(url).then((r) => r.blob()).catch(() => null);
+    return new Promise((res) => {
+      try {
+        GM_xmlhttpRequest({
+          method: 'GET', url, responseType: 'blob', timeout: 30000,
+          headers: { Referer: location.href },
+          onload: (r) => res(r.status >= 200 && r.status < 300 && r.response && r.response.size > 0 ? r.response : null),
+          onerror: () => res(null), ontimeout: () => res(null),
+        });
+      } catch (_) { res(null); }
+    });
+  }
+  const extFrom = (type, url) => {
+    const m = (type || '').match(/image\/(jpeg|png|webp|gif|avif|svg\+xml)/);
+    if (m) return { jpeg: 'jpg', 'svg+xml': 'svg' }[m[1]] || m[1];
+    return ((url || '').split('?')[0].match(/\.(jpe?g|png|webp|gif|avif)$/i) || [, 'jpg'])[1].toLowerCase().replace('jpeg', 'jpg');
+  };
+
+  /* ── ZIP 만들기 (압축 없이 보관만: 이미지는 이미 압축돼 있어 크기 차이 거의 없음, 빠름) ── */
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  async function makeZip(entries) {
+    const enc = new TextEncoder(), parts = [], central = [];
+    let off = 0;
+    const d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    for (const e of entries) {
+      const name = enc.encode(e.name), data = new Uint8Array(await e.blob.arrayBuffer()), crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); // UTF-8 파일명
+      lh.setUint16(8, 0, true); lh.setUint16(10, tm, true); lh.setUint16(12, dt, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+      lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(lh.buffer, name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint16(10, 0, true); ch.setUint16(12, tm, true); ch.setUint16(14, dt, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+      central.push(ch.buffer, name);
+      off += 30 + name.length + data.length;
+    }
+    const csize = central.reduce((a, p) => a + (p.byteLength ?? p.length), 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, csize, true); end.setUint32(16, off, true);
+    return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+  }
+
   let bd = null;
   function openBoard() {
     if (!lb || bd) return;
     const S = lb.S;
     S.items = S.items.map((it) => (it && it.sources ? it : entryOf(it)));
     const items = S.items;
-    const B = {
+    // 같은 라이트박스 안에서는 보드 상태(순서·뺀 것·필터) 유지
+    const fresh = !S.board;
+    const B = S.board || (S.board = {
       order: items.map((_, i) => i), removed: new Set(), sel: new Set(), undo: [],
       ar: 'all', min: 0, W: GM_getValue('boardW', 220), present: false, dup: new Set(),
-    };
+    });
+    B.present = false;
     // 중복: 먼저 나온 것을 남김
     const seen = new Map();
-    items.forEach((it, i) => { const k = dupKey(lb.thumbOf(it) || it.sources[0]); if (!k) return; if (seen.has(k)) B.dup.add(i); else seen.set(k, i); });
+    if (fresh) items.forEach((it, i) => { const k = dupKey(lb.thumbOf(it) || it.sources[0]); if (!k) return; if (seen.has(k)) B.dup.add(i); else seen.set(k, i); });
 
     const grid = h('div', { class: 'bgrid' });
     const inner = h('div', { class: 'bin' });
@@ -1207,8 +1279,8 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     const countTxt = h('span', { class: 'bcount' });
     const selTxt = h('b');
     const arSeg = h('div', { class: 'bseg' }, Object.entries(AR).map(([k, l]) => h('button', { class: B.ar === k ? 'on' : '', onclick: (e) => { B.ar = k; [...arSeg.children].forEach((b) => b.classList.toggle('on', b === e.currentTarget)); layout(); } }, l)));
-    const minLbl = h('span', { class: 'bval', text: '전체' });
-    const minR = h('input', { type: 'range', min: 0, max: 1600, step: 100, value: 0, title: '최소 크기' });
+    const minLbl = h('span', { class: 'bval', text: B.min ? `${B.min}px↑` : '전체' });
+    const minR = h('input', { type: 'range', min: 0, max: 1600, step: 100, value: B.min, title: '최소 크기' });
     minR.addEventListener('input', () => { B.min = +minR.value; minLbl.textContent = B.min ? `${B.min}px↑` : '전체'; layout(); });
     const sizeR = h('input', { type: 'range', min: 120, max: 520, step: 10, value: B.W, title: '타일 크기 (Ctrl+휠, +/-)' });
     const setW = (w) => { B.W = Math.max(120, Math.min(520, Math.round(w))); sizeR.value = B.W; GM_setValue('boardW', B.W); layout(); };
@@ -1219,7 +1291,7 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     const selGrp = h('div', { class: 'bgrp' }, selTxt,
       h('button', { onclick: removeSel, title: 'Delete' }, '빼기'),
       h('button', { class: 'ghost', onclick: () => { B.sel.clear(); layout(); } }, '해제'));
-    const saveBtn = h('button', { class: 'pri', onclick: () => saveBoard() }, icon('download'), h('span', { text: '보드 저장' }));
+    const saveBtn = h('button', { class: 'pri', onclick: () => saveDialog() }, icon('download'), h('span', { text: '보드 저장' }));
     const top = h('div', { class: 'bhd' },
       h('button', { class: 'ghost', title: '크게 보기로 (G)', onclick: closeBoard }, icon('left'), h('span', { text: '크게 보기' })),
       h('div', { class: 'btitle' }, h('b', { text: '레퍼런스 보드' }), countTxt),
@@ -1230,10 +1302,30 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       h('button', { title: '발표 모드 (P)', onclick: () => present(true) }, '발표'),
       saveBtn,
       ib('close', '', () => closeLightbox(), 'ghost icon', '모두 닫기'));
-    const hint = h('div', { class: 'bhint', text: '발표 모드 · Esc로 나가기' });
-    const root3 = h('div', { class: 'board' }, top, grid, hint);
+    const hint = h('div', { class: 'bhint' });
+    // 발표 모드 안에서 크게 보기 (전체 화면 유지, 보드 순서대로 넘김)
+    const pvImg = h('img', { alt: '', draggable: 'false' }), pvCount = h('div', { class: 'pcount' });
+    const pview = h('div', { class: 'pview', title: '왼쪽·오른쪽 클릭: 이전·다음 / 가운데 클릭: 그리드로' }, pvImg, pvCount);
+    const root3 = h('div', { class: 'board' }, top, grid, pview, hint);
     wrap.append(root3);
-    bd = { root: root3, B, layout, removeSel, undo, setW, present, items };
+    const visList = () => B.order.filter(visible);
+    let pvI = -1;
+    function pvShow(i) {
+      const L = visList(); if (!L.length) return;
+      pvI = i; const it = items[i];
+      pvImg.src = it.best?.url || lb.thumbOf(it);
+      pview.classList.add('on');
+      pvCount.textContent = `${L.indexOf(i) + 1} / ${L.length}`;
+      if (!it.best) bestOf(it).then((b) => { if (b) { it.best = b; if (pvI === i) pvImg.src = b.url; } });
+      [1, -1].forEach((d) => { const ni = items[L[(L.indexOf(i) + d + L.length) % L.length]]; if (!ni.best && !ni.hiTried) { ni.hiTried = true; bestOf(ni).then((b) => { if (b) ni.best = b; }); } });
+    }
+    const pvNav = (d) => { const L = visList(), k = L.indexOf(pvI); if (L.length) pvShow(L[(k + d + L.length) % L.length]); };
+    const pvClose = () => { pview.classList.remove('on'); pvI = -1; };
+    pview.addEventListener('click', (e) => { const x = e.clientX / innerWidth; if (x < 0.3) pvNav(-1); else if (x > 0.7) pvNav(1); else pvClose(); });
+    // 발표 모드: 마우스가 2초 멈추면 커서 숨김
+    let idleT = 0;
+    root3.addEventListener('mousemove', () => { root3.classList.remove('idle'); clearTimeout(idleT); if (B.present) idleT = setTimeout(() => root3.classList.add('idle'), 2000); });
+    bd = { root: root3, B, layout, removeSel, undo, setW, present, items, pvOn: () => pview.classList.contains('on'), pvNav, pvClose };
 
     // 타일 조작: 클릭 = 크게 보기, Ctrl/Shift/동그라미 = 선택, ✕ = 빼기, 끌기 = 순서 바꾸기
     let drag = null, lastSel = -1;
@@ -1279,6 +1371,8 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
         const vis = B.order.filter(visible), a = vis.indexOf(lastSel), b2 = vis.indexOf(i);
         vis.slice(Math.min(a, b2), Math.max(a, b2) + 1).forEach((k) => B.sel.add(k)); layout(); return;
       }
+      if (B.present) { pvShow(i); return; }
+      lb.S.navList = visList(); // 라이트박스에서도 보드 순서·필터대로 넘김
       closeBoard(); lb.show(i);
     });
     grid.addEventListener('wheel', (e) => { e.stopPropagation(); if (e.ctrlKey) { e.preventDefault(); setW(B.W * Math.exp(-e.deltaY * 0.002)); } }, { passive: false });
@@ -1286,45 +1380,95 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     function present(on) {
       B.present = on;
       root3.classList.toggle('present', on);
-      if (on) { root3.requestFullscreen?.().catch(() => {}); hint.classList.add('show'); setTimeout(() => hint.classList.remove('show'), 2200); }
-      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (on) {
+        root3.requestFullscreen?.().then(() => navigator.keyboard?.lock?.(['Escape']).catch(() => {})).catch(() => {});
+        hint.textContent = '발표 모드 · 사진 클릭 = 크게 · ← → 넘기기 · Esc = 그리드로 · Esc 길게 = 나가기';
+        hint.classList.add('show'); setTimeout(() => hint.classList.remove('show'), 3200);
+      } else {
+        pvClose();
+        navigator.keyboard?.unlock?.();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
       setTimeout(layout, 60);
     }
     document.addEventListener('fullscreenchange', bd.onFs = () => { if (!document.fullscreenElement && B.present) present(false); });
     window.addEventListener('resize', bd.onResize = scheduleLayout);
     layout();
 
-    /* ── 저장: 다운로드/보드이름/ 에 원본 + board.html (오프라인으로 같은 배치) ── */
-    async function saveBoard() {
+    /* ── 저장: 폴더를 직접 골라 저장(기본) 또는 ZIP 한 파일 ── */
+    function saveDialog() {
       const list = (B.sel.size ? B.order.filter((i) => B.sel.has(i)) : B.order).filter(visible);
       if (!list.length) { toast('저장할 이미지가 없습니다'); return; }
+      root3.querySelector('.bmodal')?.remove();
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-T:]/g, '').replace(/^(\d{8})/, '$1_');
-      const name = prompt(`보드 이름 (다운로드 폴더 안에 이 이름의 폴더로 저장)\n${list.length}장`, `ref_${HOST.replace(/[^\w.-]/g, '')}_${stamp}`);
-      if (!name) return;
-      const folder = name.replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || 'board';
-      saveBtn.disabled = true;
-      const out = [];
-      let ok = 0;
+      const inp = h('input', { value: `ref_${HOST.replace(/[^\w.-]/g, '')}_${stamp}`, spellcheck: 'false' });
+      const msg = h('div', { class: 'bmsg' });
+      const canPick = typeof window.showDirectoryPicker === 'function';
+      const run = async (mode) => {
+        const folder = inp.value.replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || 'board';
+        let dir = null;
+        if (mode === 'dir') { // 클릭 직후에 바로 호출해야 함 (사용자 동작 유효 시간)
+          try { dir = await window.showDirectoryPicker({ id: 'refboard', mode: 'readwrite' }); } catch (_) { return; }
+        }
+        btns.forEach((b) => { b.disabled = true; });
+        try {
+          const r = await saveBoard(list, folder, dir, (t) => { msg.textContent = t; });
+          modal.remove();
+          toast(r);
+        } catch (e) {
+          msg.textContent = `저장 실패: ${e.message}`;
+          btns.forEach((b) => { b.disabled = false; });
+        }
+      };
+      const btns = [
+        canPick ? h('button', { class: 'pri', onclick: () => run('dir') }, '폴더 골라서 저장') : null,
+        h('button', { onclick: () => run('zip') }, 'ZIP 파일로'),
+        h('button', { class: 'ghost', onclick: () => modal.remove() }, '취소'),
+      ].filter(Boolean);
+      const modal = h('div', { class: 'bmodal' }, h('div', { class: 'bbox' },
+        h('b', { text: `보드 저장 · ${list.length}장${B.sel.size ? ' (선택분)' : ''}` }),
+        h('label', {}, h('span', { text: '폴더 이름' }), inp),
+        h('p', { text: canPick ? '고른 위치 안에 이 이름의 폴더를 만들고, 원본 이미지와 board.html(같은 배치로 열리는 보드)을 넣습니다.' : '이 브라우저는 폴더 선택을 지원하지 않아 ZIP으로 저장합니다.' }),
+        msg, h('div', { class: 'brow' }, btns)));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+      root3.append(modal);
+      inp.focus(); inp.select();
+    }
+
+    async function saveBoard(list, folder, dir, progress) {
+      const files = [], out = [];
+      let fail = 0;
       for (let n = 0; n < list.length; n++) {
         const it = items[list[n]];
-        saveBtn.lastChild.textContent = `저장 중 ${n + 1}/${list.length}`;
+        progress(`이미지 받는 중 ${n + 1} / ${list.length}`);
         const b = it.best || (await bestOf(it)) || null;
-        const url = b?.url || lb.thumbOf(it);
-        const ext = (url.split('?')[0].match(/\.(jpe?g|png|webp|gif|avif)$/i) || [, 'jpg'])[1].toLowerCase();
+        const urls = [b?.url, lb.thumbOf(it)].filter(Boolean);
+        let blob = null, used = urls[0];
+        for (const u of urls) { blob = await fetchBlob(u); if (blob) { used = u; break; } }
+        const ext = extFrom(blob?.type, used);
         const file = `${String(n + 1).padStart(3, '0')}.${ext}`;
-        const saved = await new Promise((res) => GM_download({ url, name: `${folder}/${file}`, onload: () => res(true), onerror: () => res(false), ontimeout: () => res(false) }));
-        if (saved) ok++;
+        if (blob) files.push({ name: file, blob }); else fail++;
         const d = b ? { w: b.w, h: b.h } : dims(list[n]) || { w: 1, h: 1 };
-        out.push({ file: saved ? file : null, remote: url, w: d.w, h: d.h });
+        out.push({ file: blob ? file : null, remote: used, w: d.w, h: d.h });
       }
-      const html = boardHtml(folder, out);
-      const htmlOk = await new Promise((res) => GM_download({ url: `data:text/html;charset=utf-8,${encodeURIComponent(html)}`, name: `${folder}/board.html`, onload: () => res(true), onerror: () => res(false) }));
-      if (!htmlOk) { // 폴더 저장이 막힌 환경: 보드 파일만 따로 (이미지는 원래 주소로 표시)
-        const a = h('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: `${folder}.html` });
-        document.documentElement.append(a); a.click(); a.remove();
+      files.push({ name: 'board.html', blob: new Blob([boardHtml(folder, out)], { type: 'text/html' }) });
+      if (dir) {
+        progress('폴더에 쓰는 중…');
+        const sub = await dir.getDirectoryHandle(folder, { create: true });
+        for (const f of files) {
+          const fh = await sub.getFileHandle(f.name, { create: true });
+          const w = await fh.createWritable(); await w.write(f.blob); await w.close();
+        }
+        return `저장 완료 · ${dir.name}/${folder}/ (${list.length - fail}장 + board.html${fail ? ` · 실패 ${fail}` : ''})`;
       }
-      saveBtn.disabled = false; saveBtn.lastChild.textContent = '보드 저장';
-      toast(htmlOk ? `저장 완료 · 다운로드/${folder}/ (${ok}/${list.length}장 + board.html)` : `이미지 ${ok}/${list.length}장 · 보드 파일은 ${folder}.html로 따로 저장됨 (Tampermonkey 다운로드 설정 확인)`);
+      progress('ZIP 만드는 중…');
+      const zip = await makeZip(files.map((f) => ({ name: `${folder}/${f.name}`, blob: f.blob })));
+      // 한글 파일명은 크롬이 a[download]에서 무시하므로 ZIP 파일명만 영문 (안의 폴더명은 그대로)
+      const zipName = `${/^[\x20-\x7e]+$/.test(folder) ? folder : `board_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`}.zip`;
+      const a = h('a', { href: URL.createObjectURL(zip), download: zipName });
+      document.documentElement.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return `ZIP 저장 · ${zipName} (${list.length - fail}장 + board.html${fail ? ` · 실패 ${fail}` : ''})`;
     }
   }
 
@@ -1371,6 +1515,12 @@ z.oninput=lay;addEventListener('resize',lay);lay();
     if (!bd || e.altKey) return;
     const k = e.key.toLowerCase();
     const B = bd.B;
+    if (isTyping(e)) { if (k === 'escape') { e.preventDefault(); e.stopImmediatePropagation(); bd.root.querySelector('.bmodal')?.remove(); } return; }
+    if (bd.pvOn()) { // 발표 모드에서 크게 보는 중
+      const f = { escape: bd.pvClose, arrowleft: () => bd.pvNav(-1), arrowright: () => bd.pvNav(1), ' ': () => bd.pvNav(1), arrowup: bd.pvClose }[k];
+      if (f) { e.preventDefault(); e.stopImmediatePropagation(); f(); }
+      return;
+    }
     let act = null;
     if ((e.ctrlKey || e.metaKey) && k === 'z') act = bd.undo;
     else if ((e.ctrlKey || e.metaKey) && k === 'a') act = () => { B.order.forEach((i) => { if (bd.root.querySelector(`.tile[data-i="${i}"]`).style.display !== 'none') B.sel.add(i); }); bd.layout(); };
@@ -1386,7 +1536,7 @@ z.oninput=lay;addEventListener('resize',lay);lay();
 
   // 라이트박스 단축키 (열려 있는 동안 사이트 단축키는 막음)
   window.addEventListener('keydown', (e) => {
-    if (!lb || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!lb || e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return;
     const k = e.key.toLowerCase();
     const map = {
       escape: closeLightbox, arrowleft: () => lb.nav(-1), arrowright: () => lb.nav(1),
