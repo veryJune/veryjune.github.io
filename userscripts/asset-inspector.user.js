@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.6.0
+// @version      1.7.0
 // @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
@@ -1407,6 +1407,12 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       const run = async (mode) => {
         const folder = inp.value.replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || 'board';
         let dir = null;
+        if (mode === 'img') {
+          btns.forEach((b) => { b.disabled = true; });
+          try { const r = await exportImage(list, inp.value.trim() || 'board', (t) => { msg.textContent = t; }); modal.remove(); toast(r); }
+          catch (e) { msg.textContent = `저장 실패: ${e.message}`; btns.forEach((b) => { b.disabled = false; }); }
+          return;
+        }
         if (mode === 'dir') { // 클릭 직후에 바로 호출해야 함 (사용자 동작 유효 시간)
           try { dir = await window.showDirectoryPicker({ id: 'refboard', mode: 'readwrite' }); } catch (_) { return; }
         }
@@ -1423,16 +1429,66 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       const btns = [
         canPick ? h('button', { class: 'pri', onclick: () => run('dir') }, '폴더 골라서 저장') : null,
         h('button', { onclick: () => run('zip') }, 'ZIP 파일로'),
+        h('button', { onclick: () => run('img'), title: '지금 보드 배치 그대로 가로 2400px JPG 한 장 (메신저·메일 공유용)' }, '이미지 한 장'),
         h('button', { class: 'ghost', onclick: () => modal.remove() }, '취소'),
       ].filter(Boolean);
       const modal = h('div', { class: 'bmodal' }, h('div', { class: 'bbox' },
         h('b', { text: `보드 저장 · ${list.length}장${B.sel.size ? ' (선택분)' : ''}` }),
         h('label', {}, h('span', { text: '폴더 이름' }), inp),
-        h('p', { text: canPick ? '고른 위치 안에 이 이름의 폴더를 만들고, 원본 이미지와 board.html(같은 배치로 열리는 보드)을 넣습니다.' : '이 브라우저는 폴더 선택을 지원하지 않아 ZIP으로 저장합니다.' }),
+        h('p', { text: `${canPick ? '폴더: 고른 위치 안에 이 이름의 폴더를 만들고 원본 이미지와 board.html(같은 배치로 열리는 보드)을 넣습니다. ' : ''}ZIP: 같은 폴더를 한 파일로. 이미지 한 장: 지금 배치 그대로 JPG 한 장.` }),
         msg, h('div', { class: 'brow' }, btns)));
       modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
       root3.append(modal);
       inp.focus(); inp.select();
+    }
+
+    /* ── 보드를 이미지 한 장으로 (지금 열 구성·순서 그대로) ── */
+    async function exportImage(list, title, progress) {
+      const cols = Math.max(1, Math.floor((inner.clientWidth + 10) / (B.W + 10)));
+      const plan = (TW) => {
+        const pad = Math.round(TW * 0.02), gap = Math.round(TW * 0.007), head = Math.round(TW * 0.04);
+        const colW = (TW - pad * 2 - gap * (cols - 1)) / cols, hts = new Array(cols).fill(0), rects = [];
+        for (const i of list) {
+          const hh = colW / (ratio(i) || 1), c = hts.indexOf(Math.min(...hts));
+          rects.push({ i, x: pad + c * (colW + gap), y: pad + head + hts[c], w: colW, h: hh });
+          hts[c] += hh + gap;
+        }
+        return { TW, pad, head, rects, H: Math.ceil(pad * 2 + head + Math.max(...hts) - gap) };
+      };
+      let P = plan(2400);
+      if (P.H > 16000) P = plan(Math.floor(2400 * (16000 / P.H))); // 브라우저 캔버스 한계 안으로
+      const cv = document.createElement('canvas'); cv.width = P.TW; cv.height = P.H;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#111113'; ctx.fillRect(0, 0, P.TW, P.H);
+      const fs = Math.round(P.TW * 0.014);
+      ctx.fillStyle = '#f2f2f7'; ctx.font = `700 ${fs}px -apple-system,"Pretendard","Malgun Gothic",sans-serif`; ctx.textBaseline = 'middle';
+      ctx.fillText(title, P.pad, P.pad + P.head * 0.4);
+      ctx.fillStyle = '#8e8e93'; ctx.font = `500 ${Math.round(fs * 0.62)}px -apple-system,"Pretendard","Malgun Gothic",sans-serif`;
+      ctx.fillText(`${list.length}장 · ${new Date().toLocaleDateString('ko-KR')} · ${HOST}`, P.pad + ctx.measureText(title).width * 1.62 + fs, P.pad + P.head * 0.42);
+      let fail = 0;
+      for (let n = 0; n < P.rects.length; n++) {
+        const r = P.rects[n], it = items[r.i];
+        progress(`그리는 중 ${n + 1} / ${P.rects.length}`);
+        const b = it.best || (await bestOf(it)) || null;
+        let blob = null;
+        for (const u of [b?.url, lb.thumbOf(it)].filter(Boolean)) { blob = await fetchBlob(u); if (blob) break; }
+        let bmp = null;
+        try { bmp = blob && (await createImageBitmap(blob)); } catch (_) { bmp = null; }
+        ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, Math.round(P.TW * 0.004)); ctx.clip();
+        if (bmp) { // 칸에 꽉 차게 (비율 차이는 가운데 기준으로 살짝 잘라냄)
+          const s = Math.max(r.w / bmp.width, r.h / bmp.height), dw = bmp.width * s, dh = bmp.height * s;
+          ctx.drawImage(bmp, r.x + (r.w - dw) / 2, r.y + (r.h - dh) / 2, dw, dh); bmp.close?.();
+        } else { ctx.fillStyle = '#2a2a2d'; ctx.fillRect(r.x, r.y, r.w, r.h); fail++; }
+        ctx.restore();
+      }
+      progress('JPG 만드는 중…');
+      const out = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.9));
+      const safe = title.replace(/[\\/:*?"<>|]+/g, '_');
+      const fname = `${/^[\x20-\x7e]+$/.test(safe) ? safe : `board_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`}.jpg`;
+      const a = h('a', { href: URL.createObjectURL(out), download: fname });
+      document.documentElement.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return `이미지 저장 · ${fname} (${P.TW}×${P.H}px${fail ? ` · 못 불러온 ${fail}장은 빈칸` : ''})`;
     }
 
     async function saveBoard(list, folder, dir, progress) {
