@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         페이지 에셋 인스펙터 (미디어 다운로드 + 폰트·컬러 스포이드)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.7.0
+// @version      1.8.0
 // @description  어떤 페이지든 이미지·배경·영상·SVG·스트림을 한 패널에 모아 원본 화질로 일괄 저장, Alt 호버 원본 미리보기·Alt+클릭 라이트박스(휠 줌·더블클릭 100%·←→ 넘기기), 우클릭 해제, 스포이드·페이지 팔레트·CSS 변수, 폰트 검사·사용 폰트 목록. 오른쪽 위 플로팅 아이콘 또는 Alt+I
 // @author       veryJune
 // @match        *://*/*
@@ -39,6 +39,8 @@ Alt 누른 채 이미지 위   최대 해상도 전체 화면 미리보기 (Alt 
 Alt+클릭     라이트박스 (투명 막·배경 이미지까지)
              휠: 커서 지점 확대·축소 · 드래그: 이동 · 더블클릭: 화면 맞춤 ↔ 100%
              ← → 또는 화면 좌우 가장자리 클릭: 이전·다음 (본문 이미지끼리)
+             C 또는 CC 버튼: 자막(이미지 제목·설명·출처) 켜기/끄기
+             툴바는 화면 아래쪽에 마우스를 가져가면 나타남
              하단 썸네일 줄: 클릭으로 바로 이동, 휠로 가로 스크롤 (툴바 버튼으로 켜고 끄기)
              F 맞춤 · 1 100% · R 회전 · H 반전 · Esc/바깥 클릭 닫기
              유튜브 썸네일(재생 미리보기 중이어도)은 최고화질 썸네일로
@@ -456,6 +458,17 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
   .vw.lb img.main{cursor:grab} .vw.lb img.main.drag{cursor:grabbing} .vw img.main.pixel{image-rendering:pixelated}
   .vcap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(28,28,30,.86);color:#f2f2f7;font-size:12.5px;white-space:nowrap}
   .vload{position:absolute;top:16px;left:50%;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:rgba(28,28,30,.82);color:#e5e5ea;font-size:12px}
+  .vbar button:disabled{opacity:.35;cursor:default}
+  .vw.lb .vbar{opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s}
+  .vw.lb.bar-on .vbar{opacity:1;transform:none;pointer-events:auto}
+  .vw.lb.has-strip .vbar{bottom:88px}
+  .vcapt{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:min(860px,calc(100% - 220px));display:none;flex-direction:column;align-items:center;gap:2px;
+    padding:8px 14px;border-radius:12px;background:rgba(0,0,0,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;text-align:center;pointer-events:none;transition:bottom .2s}
+  .vw.lb.cap-on .vcapt.has{display:flex}
+  .vw.lb.has-strip .vcapt{bottom:96px}
+  .vw.lb.bar-on .vcapt{bottom:92px} .vw.lb.has-strip.bar-on .vcapt{bottom:162px}
+  .vcapt .ct{font-size:15px;line-height:1.5;font-weight:500;word-break:keep-all;overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+  .vcapt .cc{font-size:11.5px;color:rgba(255,255,255,.65)} .vcapt .cc:empty,.vcapt .ct:empty{display:none}
   .vbar{position:absolute;left:14px;right:14px;bottom:14px;width:fit-content;margin:0 auto;display:flex;align-items:center;gap:6px;padding:7px;border-radius:18px;max-width:calc(100% - 28px);flex-wrap:wrap;justify-content:center;
     background:rgba(30,30,33,.86);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.12);
     box-shadow:0 18px 50px rgba(0,0,0,.45);color:#f2f2f7;font-size:13.5px}
@@ -508,15 +521,15 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
   .bbox input{height:38px;padding:0 11px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#111113;color:#fff;font:inherit;font-size:13.5px;outline:none}
   .bbox input:focus{border-color:#0a84ff} .bbox p{margin:0;font-size:12px;line-height:1.55;color:#a1a1aa}
   .bmsg{min-height:18px;font-size:12.5px;color:#7cc0ff} .brow{display:flex;gap:8px;justify-content:flex-end}
-  .vstrip{position:absolute;left:14px;right:14px;bottom:82px;width:fit-content;max-width:calc(100% - 28px);margin:0 auto;display:none;gap:6px;padding:6px;border-radius:14px;overflow-x:auto;
+  .vstrip{position:absolute;left:14px;right:14px;bottom:10px;width:fit-content;max-width:calc(100% - 28px);margin:0 auto;display:none;gap:6px;padding:6px;border-radius:14px;overflow-x:auto;
     background:rgba(30,30,33,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.1);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
   .has-strip .vstrip{display:flex}
   .vstrip .st{flex:none;width:76px;height:54px;padding:0;border-radius:8px;overflow:hidden;opacity:.5;border:2px solid transparent;background:#111;transition:opacity .12s,border-color .12s}
   .vstrip .st img{width:100%;height:100%;object-fit:cover;display:block}
   .vstrip .st:hover{opacity:.9} .vstrip .st.on{opacity:1;border-color:#0a84ff}
   .vbar button.on{background:rgba(10,132,255,.25);color:#7cc0ff}
-  .has-strip .vzone{bottom:160px}
-  .vzone{position:absolute;top:70px;bottom:90px;width:96px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .has-strip .vzone{bottom:92px}
+  .vzone{position:absolute;top:70px;bottom:24px;width:96px;display:flex;align-items:center;justify-content:center;cursor:pointer}
   .vzone.l{left:0} .vzone.r{right:0}
   .vzone .arrow{width:52px;height:84px;border-radius:16px;display:grid;place-items:center;color:#fff;background:rgba(30,30,33,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
     border:1px solid rgba(255,255,255,.1);transition:background .15s,transform .15s}
@@ -813,6 +826,44 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       || els.find((el) => el !== document.documentElement && el !== document.body && okBox(el) && hasBg(el));
   }
 
+  /* ── 이미지 제목·설명 찾기 (자막) ── */
+  const clean = (t) => (t || '').replace(/\s+/g, ' ').replace(/^[▲△▶▷◀◁▼▽■□●○◆◇※\-–—·\s]+/, '').trim();
+  const CREDIT_RE = /\s*(?:[ⓒ©]|\(c\)|사진\s*[=:：]|출처\s*[=:：]|photo\s*(?:by)?\s*[:：]?|image\s*[:：])\s*([^\n]{1,40})$/i;
+  const looksFile = (t) => /\.(jpe?g|png|gif|webp|avif)$/i.test(t) || /^(image|img|photo|사진|이미지|thumbnail|썸네일)\s*\d*$/i.test(t) || /^[\w-]{20,}$/.test(t);
+  function splitCredit(t) {
+    const m = t.match(CREDIT_RE);
+    const trim = (x) => x.replace(/[\s/|·,\-–—]+$/, '').trim();
+    return m ? { title: trim(t.slice(0, m.index)), credit: m[0].trim() } : { title: t, credit: '' };
+  }
+  function captionOf(el) {
+    if (!el?.closest) return null;
+    let t = '';
+    const yt = ytIdOf(el);
+    if (yt) { // 유튜브: 영상 제목
+      const card = el.closest('ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-playlist-video-renderer, yt-lockup-view-model, ytd-reel-item-renderer') || el.parentElement;
+      t = card?.querySelector('#video-title, #video-title-link, h3, [title]')?.textContent || el.getAttribute('title') || '';
+    }
+    if (!t) t = el.closest('figure')?.querySelector('figcaption')?.textContent || '';
+    if (!t) t = el.closest('.se-component, .se-section-image, .se_component')?.querySelector('.se-caption, .se_textarea.se_caption, .se-image-caption')?.textContent || ''; // 네이버 블로그
+    if (!t) { // 이미지 둘레(3단계)에서 캡션 같은 요소, 또는 바로 아래의 짧은 설명 줄
+      let box = el;
+      for (let k = 0; k < 3 && box && !t; k++) {
+        box = box.parentElement;
+        if (!box || box === document.body) break;
+        if (box.querySelectorAll('img').length > 1) break; // 다른 사진까지 품은 넓은 범위면 그 사진의 설명일 수 있음
+        const c = box.querySelector('[class*="caption" i], [class*="figcap" i], [class*="desc" i], [class*="cap" i]:not([class*="capture" i]), [class*="photo_tit" i], [class*="pic_tit" i], [class*="exp" i]:not([class*="expand" i])');
+        if (c && !c.contains(el) && c.textContent.trim().length > 3 && c.textContent.length < 400) t = c.textContent;
+        const nx = box.nextElementSibling;
+        if (!t && nx && !nx.querySelector('img') && /^\s*[▲△▶▷※]/.test(nx.textContent) && nx.textContent.length < 400) t = nx.textContent;
+      }
+    }
+    const im = el.tagName === 'IMG' ? el : el.querySelector?.('img');
+    if (!t) { const a = (im?.getAttribute('alt') || im?.getAttribute('title') || el.getAttribute?.('aria-label') || '').trim(); if (a.length > 3 && !looksFile(a)) t = a; }
+    t = clean(t);
+    if (!t) return null;
+    return splitCredit(t.slice(0, 300));
+  }
+
   function entryOf(el) {
     const img = el.tagName === 'IMG' ? el : el.querySelector?.('img');
     const r = el.getBoundingClientRect();
@@ -823,6 +874,7 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       // 표시 크기도 기준에 넣음: 아직 안 불러온 흐린 임시 이미지(가로 80px 등)를 원본으로 착각하지 않게
       baseW: Math.max(img?.naturalWidth || 0, Math.round(r.width)),
       boxW: Math.round(r.width), boxH: Math.round(r.height),
+      cap: captionOf(el),
     };
   }
 
@@ -901,7 +953,7 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       if (!b) { cap.textContent = '이미지를 불러오지 못했습니다'; return; }
       img.src = b.url; fitTo(b.w, b.h);
       pvEntry.best = b;
-      cap.textContent = `${b.w}×${b.h} · ${b.w > pvEntry.boxW * 1.05 ? '원본 (표시보다 큼)' : '표시 이미지가 최대'} · 클릭 = 라이트박스 · Alt 떼면 닫힘`;
+      cap.textContent = `${pvEntry.cap?.title ? `${pvEntry.cap.title.slice(0, 60)}${pvEntry.cap.title.length > 60 ? '…' : ''} · ` : ''}${b.w}×${b.h} · ${b.w > pvEntry.boxW * 1.05 ? '원본' : '표시 이미지가 최대'} · 클릭 = 라이트박스`;
     });
   }
   function hidePreview() { clearTimeout(pvTimer); pv?.remove(); pv = null; }
@@ -950,7 +1002,8 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     closeLightbox();
     fab?.remove(); // 보는 동안 플로팅 아이콘 숨김
     const S = { items, i: index, w: 1, h: 1, s: 1, cx: 0, cy: 0, rot: 0, flip: 1, fit: 1, best: null, token: 0 };
-    const stageH = () => innerHeight - 76 - (lb?.root.classList.contains('has-strip') ? 76 : 0);
+    // 툴바는 숨겨 두고 겹쳐 띄우므로 자리를 비워 두지 않음 → 이미지가 더 크게
+    const stageH = () => innerHeight - (lb?.root.classList.contains('has-strip') ? 80 : 0);
     const img = h('img', { class: 'main', alt: '', draggable: 'false' });
     const loading = h('div', { class: 'vload', text: '원본 찾는 중…' });
     const res = h('b');
@@ -1000,7 +1053,20 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
         ib('open', '', () => S.best && window.open(S.best.url, '_blank'), 'icon', '새 탭에서 열기')));
     zoomTxt.addEventListener('click', (e) => { e.stopPropagation(); Math.abs(S.s - S.fit) < 1e-3 && S.fit < 1 ? lb.oneToOne() : fitView(); });
     const xBtn = ib('close', '', () => closeLightbox(), 'vx', '닫기 (Esc)');
-    const root2 = h('div', { class: 'vw lb' }, img, loading, zoneL, zoneR, xBtn, strip, bar);
+    // 자막(이미지 제목·설명): C 키 / CC 버튼으로 켜고 끄기
+    const capTitle = h('span', { class: 'ct' }), capCredit = h('span', { class: 'cc' });
+    const capBox = h('div', { class: 'vcapt' }, capTitle, capCredit);
+    const ccBtn = h('button', { class: 'txt', title: '자막(이미지 제목·설명) 켜기/끄기 (C)', onclick: (e) => { e.stopPropagation(); lb.toggleCap(); } }, 'CC');
+    bar.children[2].prepend(ccBtn); // 회전·반전 옆
+    const root2 = h('div', { class: 'vw lb' }, img, loading, zoneL, zoneR, xBtn, capBox, strip, bar);
+    root2.classList.toggle('cap-on', GM_getValue('caption', true));
+    ccBtn.classList.toggle('on', GM_getValue('caption', true));
+    // 툴바 자동 숨김: 화면 아래쪽에 마우스가 오거나 툴바 위에 있을 때만
+    let barT = 0;
+    const showBar = (ms = 900) => { root2.classList.add('bar-on'); clearTimeout(barT); barT = setTimeout(() => { if (!bar.matches(':hover')) root2.classList.remove('bar-on'); }, ms); };
+    root2.addEventListener('mousemove', (e) => { if (e.clientY > innerHeight - 170 || bar.contains(e.composedPath()[0])) showBar(); });
+    bar.addEventListener('mouseleave', () => showBar(500));
+    setTimeout(() => showBar(1400), 50); // 처음 열 때 잠깐 보여서 위치를 알림
     lb = { root: root2, S };
     wrap.append(root2);
     if (items.length > 1) {
@@ -1013,7 +1079,7 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
 
     const fitScale = () => {
       const [rw, rh] = S.rot % 180 ? [S.h, S.w] : [S.w, S.h];
-      return Math.min(1, (innerWidth - 200) / rw, (stageH() - 32) / rh);
+      return Math.min(1, (innerWidth - 200) / rw, (stageH() - 40) / rh);
     };
     function layout() {
       Object.assign(img.style, { width: `${S.w}px`, height: `${S.h}px`, transform: `translate(${S.cx - S.w / 2}px, ${S.cy - S.h / 2}px) rotate(${S.rot}deg) scale(${S.s * S.flip}, ${S.s})` });
@@ -1029,6 +1095,7 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     }
     Object.assign(lb, {
       fitView, nav, show, thumbOf,
+      toggleCap: () => { const on = !root2.classList.contains('cap-on'); GM_setValue('caption', on); root2.classList.toggle('cap-on', on); ccBtn.classList.toggle('on', on); },
       rotate: () => { S.rot = (S.rot + 90) % 360; fitView(); },
       flip: () => { S.flip *= -1; layout(); },
       zoomCenter: (f) => zoomAt(innerWidth / 2, stageH() / 2, S.s * f),
@@ -1053,6 +1120,10 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
       }
       loading.style.display = S.best ? 'none' : '';
       res.textContent = '원본 찾는 중…'; badge.textContent = ''; fmtTxt.textContent = '';
+      if (entry.cap === undefined && entry.el) entry.cap = captionOf(entry.el);
+      capTitle.textContent = entry.cap?.title || ''; capCredit.textContent = entry.cap?.credit || '';
+      capBox.classList.toggle('has', !!(entry.cap?.title || entry.cap?.credit));
+      ccBtn.disabled = !(entry.cap?.title || entry.cap?.credit);
       const b = S.best || await bestOf(entry);
       if (tok !== S.token || !lb) return;
       loading.style.display = 'none';
@@ -1203,7 +1274,8 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
     const tiles = items.map((it, i) => {
       const im = h('img', { src: lb.thumbOf(it) || '', loading: 'lazy', decoding: 'async', alt: '', draggable: 'false' });
       const info = h('span', { class: 'tinfo' });
-      const t = h('div', { class: 'tile', 'data-i': i }, im,
+      const capT = it.cap ? [it.cap.title, it.cap.credit].filter(Boolean).join(' · ') : '';
+      const t = h('div', { class: 'tile', 'data-i': i, title: capT || null }, im,
         h('button', { class: 'tsel', title: '선택 (Ctrl+클릭)' }, icon('check', 13)),
         h('button', { class: 'tx', title: '보드에서 빼기 (Delete)' }, icon('close', 13)),
         info);
@@ -1505,7 +1577,7 @@ Alt+G        이 페이지 이미지로 레퍼런스 보드 (라이트박스에�
         const file = `${String(n + 1).padStart(3, '0')}.${ext}`;
         if (blob) files.push({ name: file, blob }); else fail++;
         const d = b ? { w: b.w, h: b.h } : dims(list[n]) || { w: 1, h: 1 };
-        out.push({ file: blob ? file : null, remote: used, w: d.w, h: d.h });
+        out.push({ file: blob ? file : null, remote: used, w: d.w, h: d.h, cap: it.cap ? [it.cap.title, it.cap.credit].filter(Boolean).join(' · ') : '' });
       }
       files.push({ name: 'board.html', blob: new Blob([boardHtml(folder, out)], { type: 'text/html' }) });
       if (dir) {
@@ -1538,18 +1610,19 @@ header b{font-size:15px}header a{color:#7cc0ff;text-decoration:none}header .sp{m
 main{position:relative;margin:14px 18px}.t{position:absolute;border-radius:8px;overflow:hidden;background:#1c1c1e;cursor:zoom-in}
 .t img{width:100%;height:100%;object-fit:cover;display:block}.t span{position:absolute;left:6px;bottom:6px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.6);font-size:11px;opacity:0;transition:opacity .15s}
 .t:hover span{opacity:1}#lb{position:fixed;inset:0;z-index:9;display:none;background:rgba(0,0,0,.92);align-items:center;justify-content:center}#lb img{max-width:96vw;max-height:94vh}
-#lb.on{display:flex}
+#lb.on{display:flex}#cap{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:80vw;padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.65);font-size:14px;text-align:center;z-index:10;display:none}
+#lb.on~#cap.has{display:block}
 </style></head><body><header><b></b><span id="c"></span><a id="s" target="_blank" rel="noopener">원본 페이지</a><span id="d"></span><span class="sp"></span><label>크기 <input id="z" type="range" min="120" max="520" value="240"></label></header>
-<main id="m"></main><div id="lb"><img alt=""></div>
+<main id="m"></main><div id="lb"><img alt=""></div><div id="cap"></div>
 <script>
 const D=${data};document.querySelector('header b').textContent=D.title;document.getElementById('c').textContent=D.items.length+'장';
 const s=document.getElementById('s');s.href=D.src;s.title=D.page;document.getElementById('d').textContent=D.at;
 const m=document.getElementById('m'),z=document.getElementById('z'),lb=document.getElementById('lb'),li=lb.querySelector('img');let cur=0;
 const T=D.items.map((it,i)=>{const t=document.createElement('div');t.className='t';const im=document.createElement('img');im.loading='lazy';im.src=it.file||it.remote;
-im.onerror=()=>{if(it.file&&im.src.indexOf(it.remote)<0)im.src=it.remote};const c=document.createElement('span');c.textContent=it.w+'×'+it.h;t.append(im,c);t.onclick=()=>open(i);m.append(t);return t});
+im.onerror=()=>{if(it.file&&im.src.indexOf(it.remote)<0)im.src=it.remote};const c=document.createElement('span');c.textContent=it.w+'×'+it.h;if(it.cap)t.title=it.cap;t.append(im,c);t.onclick=()=>open(i);m.append(t);return t});
 function lay(){const W=+z.value,g=10,cw=m.clientWidth,n=Math.max(1,Math.floor((cw+g)/(W+g))),cwid=(cw-g*(n-1))/n,h=new Array(n).fill(0);
 D.items.forEach((it,i)=>{const hh=cwid*(it.h/it.w||1),c=h.indexOf(Math.min(...h));Object.assign(T[i].style,{left:c*(cwid+g)+'px',top:h[c]+'px',width:cwid+'px',height:hh+'px'});h[c]+=hh+g});m.style.height=Math.max(...h)+'px'}
-function open(i){cur=(i+D.items.length)%D.items.length;const it=D.items[cur];li.src=it.file||it.remote;li.onerror=()=>{if(li.src.indexOf(it.remote)<0)li.src=it.remote};lb.classList.add('on')}
+function open(i){cur=(i+D.items.length)%D.items.length;const it=D.items[cur];li.src=it.file||it.remote;li.onerror=()=>{if(li.src.indexOf(it.remote)<0)li.src=it.remote};lb.classList.add('on');const cp=document.getElementById('cap');cp.textContent=it.cap||'';cp.classList.toggle('has',!!it.cap)}
 lb.onclick=()=>lb.classList.remove('on');addEventListener('keydown',e=>{if(!lb.classList.contains('on'))return;if(e.key==='Escape')lb.classList.remove('on');if(e.key==='ArrowRight')open(cur+1);if(e.key==='ArrowLeft')open(cur-1)});
 z.oninput=lay;addEventListener('resize',lay);lay();
 </` + `script></body></html>`;
@@ -1596,7 +1669,7 @@ z.oninput=lay;addEventListener('resize',lay);lay();
     const k = e.key.toLowerCase();
     const map = {
       escape: closeLightbox, arrowleft: () => lb.nav(-1), arrowright: () => lb.nav(1),
-      f: lb.fitView, 1: lb.oneToOne, r: lb.rotate, h: lb.flip, g: () => lb.S.items.length > 1 && openBoard(),
+      f: lb.fitView, 1: lb.oneToOne, r: lb.rotate, h: lb.flip, g: () => lb.S.items.length > 1 && openBoard(), c: () => lb.toggleCap(),
       '+': () => lb.zoomCenter(1.25), '=': () => lb.zoomCenter(1.25), '-': () => lb.zoomCenter(0.8),
     };
     if (!map[k]) return;
