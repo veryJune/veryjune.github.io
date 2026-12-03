@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.2.0
+// @version      1.3.0
 // @description  넷플릭스를 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 가운데 더블클릭 = 1배속, 우클릭 = 원형 메뉴(재생·이동·배속·다음 화·전체 화면)
 // @author       veryJune
 // @match        https://www.netflix.com/*
@@ -193,6 +193,7 @@
   const ours = (e, v) => e.button === 0 && !ring && v && inVideo(e.clientX, e.clientY, v) && !onControl(e.composedPath?.()[0] || e.target, v) && !(host && e.composedPath().includes(host));
   let clickT = 0;
   window.addEventListener('click', (e) => {
+    if (performance.now() - swallow < 600) { e.preventDefault(); e.stopImmediatePropagation(); return; } // 메뉴를 닫은 클릭은 여기서 끝
     const v = video();
     if (!ours(e, v)) return;
     // 클릭을 직접 처리: 한 번이면 재생/정지, 두 번이면 이동·1배속 (넷플릭스가 두 번 토글하며 끊기는 것 방지)
@@ -226,7 +227,7 @@
     { icon: () => 'back', label: () => `−${SEEK}초`, run: () => seek(-SEEK) },
     { icon: () => (document.fullscreenElement ? 'fsx' : 'fs'), label: () => (document.fullscreenElement ? '창 모드' : '전체 화면'), run: fullscreen },
   ];
-  let ring = null;
+  let ring = null, swallow = 0;
   const SZ = 248, C = SZ / 2, R1 = 46, R2 = 120, RI = 83;
   const pt = (r, deg) => { const a = ((deg - 90) * Math.PI) / 180; return `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`; };
   function openRing(x, y) {
@@ -254,7 +255,7 @@
       const b = document.createElement('div');
       b.className = `it${it.off?.() ? ' off' : ''}`;
       Object.assign(b.style, { left: `${C + Math.cos(a) * RI}px`, top: `${C + Math.sin(a) * RI}px` });
-      b.append(it.text ? Object.assign(document.createElement('span'), { className: 'tx', textContent: it.text }) : svgIcon(ICON[it.icon()]), it.label());
+      fillItem(b, it);
       return b;
     });
     const dir = document.createElement('div'); dir.className = 'dir';
@@ -264,7 +265,7 @@
     // 마우스를 올린 방향의 칸이 반응 (버튼을 누르지 않고 고를 때)
     el.addEventListener('mousemove', (e) => { if (!(e.buttons & 2)) pickAt(e.clientX, e.clientY); });
     el.addEventListener('mouseleave', () => { if (ring && !ring.moved) pick(-1); });
-    el.addEventListener('click', (e) => { e.stopPropagation(); if (ring.sel >= 0) run(ring.sel); else closeRing(); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); if (ring.sel >= 0) run(ring.sel); }); // 메뉴는 바깥을 클릭해야 닫힘
     root.append(el);
     ring = { el, its, segs, edges, dir, cx, cy, sel: -1, x0: x, y0: y, moved: false };
   }
@@ -283,10 +284,27 @@
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI + 90; // 위 = 0도
     pick(((Math.round(ang / 45) % 8) + 8) % 8);
   }
+  function fillItem(b, it) {
+    b.replaceChildren(it.text ? Object.assign(document.createElement('span'), { className: 'tx', textContent: it.text }) : svgIcon(ICON[it.icon()]), it.label());
+  }
+  // 실행해도 메뉴는 그대로 두고 표시만 갱신 (배속 숫자·재생/일시정지·전체 화면 등)
+  function refreshRing() {
+    if (!ring) return;
+    ring.el.querySelector('.hub b').textContent = `${(video()?.playbackRate || wantRate).toFixed(2)}×`;
+    ITEMS.forEach((it, k) => {
+      const off = !!it.off?.();
+      fillItem(ring.its[k], it);
+      ring.its[k].classList.toggle('off', off);
+      ring.segs[k].classList.toggle('off', off);
+      ring.its[k].classList.toggle('on', k === ring.sel && !off);
+    });
+  }
   function run(n) {
     const it = ITEMS[n];
-    closeRing();
-    if (it && !it.off?.()) it.run();
+    if (!it || it.off?.()) return;
+    it.run();
+    ring?.its[n].animate?.([{ transform: 'translateY(-50%) scale(.9)' }, { transform: 'translateY(-50%) scale(1)' }], { duration: 160, easing: 'ease-out' }); // 눌림 피드백
+    setTimeout(refreshRing, 120);
   }
   function closeRing() { ring?.el.remove(); ring = null; }
 
@@ -302,7 +320,7 @@
       e.preventDefault(); e.stopPropagation();
       ringAt = performance.now();
       openRing(e.clientX, e.clientY);
-    } else if (ring && e.button === 0 && !e.composedPath().includes(host)) { e.preventDefault(); e.stopPropagation(); closeRing(); } // 바깥 클릭 = 닫기
+    } else if (ring && e.button === 0 && !e.composedPath().includes(host)) { e.preventDefault(); e.stopPropagation(); closeRing(); swallow = performance.now(); } // 바깥 클릭 = 닫기만 (재생 토글 안 함)
   }, true);
   window.addEventListener('mousemove', (e) => {
     if (!ring || !(e.buttons & 2)) return;
@@ -312,12 +330,13 @@
   window.addEventListener('mouseup', (e) => {
     if (!ring || e.button !== 2) return;
     e.preventDefault(); e.stopPropagation();
-    if (ring.moved) { if (ring.sel >= 0) run(ring.sel); else closeRing(); } // 끌어서 놓기 = 실행
+    if (ring.moved && ring.sel >= 0) run(ring.sel); // 끌어서 놓기 = 실행 (메뉴는 그대로)
+    ring.moved = false;
     // 짧게 누르고 뗐으면 메뉴를 남겨 두고 왼쪽 클릭으로 고름
   }, true);
   window.addEventListener('keydown', (e) => {
     if (!ring || typing(e)) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRing(); }
   }, true);
-  document.addEventListener('fullscreenchange', () => { closeRing(); if (host) ensure(); });
+  document.addEventListener('fullscreenchange', () => { if (host) ensure(); setTimeout(refreshRing, 60); }); // 전체 화면 전환에도 메뉴 유지
 })();
