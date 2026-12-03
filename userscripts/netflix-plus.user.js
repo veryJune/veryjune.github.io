@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.0.0
-// @description  넷플릭스를 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 우클릭 = 원형 메뉴(재생·이동·배속·다음 화·전체 화면)
+// @version      1.1.0
+// @description  넷플릭스를 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 가운데 더블클릭 = 1배속, 우클릭 = 원형 메뉴(재생·이동·배속·다음 화·전체 화면)
 // @author       veryJune
 // @match        https://www.netflix.com/*
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        none
 // @updateURL    https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/netflix-plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/netflix-plus.user.js
@@ -98,7 +98,7 @@
   .it.off{opacity:.35}
   `;
   function ensure() {
-    const parent = document.fullscreenElement || document.body;
+    const parent = document.fullscreenElement || document.body || document.documentElement;
     if (!host) {
       host = document.createElement('div');
       host.setAttribute('data-nfplus', '');
@@ -137,30 +137,54 @@
   /* ───────── 마우스 옆 버튼: 10초 뒤/앞 (브라우저 뒤로 가기 막음) ───────── */
   const side = (e) => e.button === 3 || e.button === 4;
   ['mousedown', 'pointerdown', 'auxclick'].forEach((t) => window.addEventListener(t, (e) => { if (side(e) && video()) { e.preventDefault(); e.stopPropagation(); } }, true));
+  const lastSide = { '-1': 0, 1: 0 };
+  const sideSeek = (dir) => { const now = performance.now(); if (now - lastSide[dir] < 150) return; lastSide[dir] = now; seek(dir * SEEK); }; // 같은 누름이 여러 신호(mouseup·pointerup·키)로 와도 한 번만
   ['mouseup', 'pointerup'].forEach((t) => window.addEventListener(t, (e) => {
     if (!side(e) || !video()) return;
     e.preventDefault(); e.stopPropagation();
-    if (t === 'mouseup') seek(e.button === 3 ? -SEEK : SEEK);
+    sideSeek(e.button === 3 ? -1 : 1);
   }, true));
+  // Logi Options+ 등 마우스 프로그램이 옆 버튼을 "뒤로 가기 키"나 Alt+←/→ 로 바꿔 보내는 경우
+  window.addEventListener('keydown', (e) => {
+    if (!video() || typing(e)) return;
+    const back = e.key === 'BrowserBack' || (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft');
+    const fwd = e.key === 'BrowserForward' || (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowRight');
+    if (!back && !fwd) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    sideSeek(back ? -1 : 1);
+  }, true);
 
-  /* ───────── 화면 좌·우 더블클릭: 10초 뒤/앞 (가운데는 넷플릭스 기본 = 전체 화면) ───────── */
+  /* ───────── 화면 더블클릭: 왼쪽 30% = −10초, 오른쪽 30% = +10초, 가운데 = 1배속 / 한 번 클릭 = 재생·정지 ───────── */
   const zone = (x, v) => { const r = v.getBoundingClientRect(), f = (x - r.left) / r.width; return f < 0.3 ? -1 : f > 0.7 ? 1 : 0; };
+  // 진짜 조작 버튼(재생바·볼륨 등 작은 것)만 양보. 화면 전체를 덮는 넷플릭스 투명 레이어는 버튼으로 보지 않음
+  const onControl = (t, v) => {
+    const c = t?.closest?.('button,a,input,select,textarea,[role="button"],[role="slider"],[data-uia*="control"]');
+    if (!c) return false;
+    const r = c.getBoundingClientRect(), vr = v.getBoundingClientRect();
+    return r.width * r.height < vr.width * vr.height * 0.5;
+  };
+  const ours = (e, v) => e.button === 0 && !ring && v && inVideo(e.clientX, e.clientY, v) && !onControl(e.composedPath?.()[0] || e.target, v) && !(host && e.composedPath().includes(host));
   let clickT = 0;
   window.addEventListener('click', (e) => {
     const v = video();
-    if (e.button !== 0 || ring || !v || !inVideo(e.clientX, e.clientY, v) || e.target.closest?.('button,[role="button"],a,[data-uia*="control"]')) return;
-    const z = zone(e.clientX, v);
-    if (!z) return;
-    // 좌·우 구역의 클릭은 직접 처리: 한 번이면 재생/정지, 두 번이면 이동 (넷플릭스가 두 번 토글하며 끊기는 것 방지)
+    if (!ours(e, v)) return;
+    // 클릭을 직접 처리: 한 번이면 재생/정지, 두 번이면 이동·1배속 (넷플릭스가 두 번 토글하며 끊기는 것 방지)
     e.preventDefault(); e.stopImmediatePropagation();
-    if (e.detail >= 2) { clearTimeout(clickT); seek(z * SEEK); return; }
+    if (e.detail >= 2) {
+      clearTimeout(clickT);
+      const z = zone(e.clientX, v);
+      if (z) seek(z * SEEK); else setRate(1);
+      return;
+    }
     clickT = setTimeout(togglePlay, 240);
   }, true);
   window.addEventListener('dblclick', (e) => {
     const v = video();
-    if (!v || !inVideo(e.clientX, e.clientY, v) || !zone(e.clientX, v)) return;
-    e.preventDefault(); e.stopImmediatePropagation(); // 좌·우에서는 전체 화면 전환 막음
+    if (!ours(e, v)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); // 넷플릭스의 더블클릭 전체 화면 전환 대신 우리 동작 (전체 화면은 원형 메뉴·F 키)
   }, true);
+  // 넷플릭스가 mousedown/pointerdown 단계에서 재생을 토글하는 경우까지 막음
+  ['mousedown', 'pointerdown', 'mouseup', 'pointerup'].forEach((t) => window.addEventListener(t, (e) => { if (ours(e, video())) e.stopImmediatePropagation(); }, true));
 
   /* ───────── 우클릭 원형 메뉴 ───────── */
   // 위쪽부터 시계 방향 8칸
@@ -214,13 +238,17 @@
   }
   function closeRing() { ring?.el.remove(); ring = null; }
 
+  // 윈도우는 우클릭 메뉴를 버튼을 "뗄 때" 띄움 → 그 순간 마우스가 원형 메뉴 위에 있어도 막아야 함
+  let ringAt = 0;
   window.addEventListener('contextmenu', (e) => {
-    if (e.shiftKey || !inVideo(e.clientX, e.clientY) || e.composedPath().includes(host)) return; // Shift+우클릭 = 브라우저 기본 메뉴
-    e.preventDefault(); e.stopPropagation();
+    const onOurs = host && e.composedPath().includes(host);
+    if (e.shiftKey && !onOurs && !ring) return; // Shift+우클릭 = 브라우저 기본 메뉴
+    if (onOurs || ring || performance.now() - ringAt < 1500 || inVideo(e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); }
   }, true);
   window.addEventListener('mousedown', (e) => {
     if (e.button === 2 && !e.shiftKey && inVideo(e.clientX, e.clientY) && !(host && e.composedPath().includes(host))) {
       e.preventDefault(); e.stopPropagation();
+      ringAt = performance.now();
       openRing(e.clientX, e.clientY);
     } else if (ring && e.button === 0 && !e.composedPath().includes(host)) { e.preventDefault(); e.stopPropagation(); closeRing(); } // 바깥 클릭 = 닫기
   }, true);

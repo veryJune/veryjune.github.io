@@ -9,7 +9,7 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 | 쇼핑 실단가 계산기 | 쇼핑몰 | 상품명 수량 해석(500g×3개, 1L 24펫, 2+1, 100매×10팩…) → 100g·100ml·개당 배지, 목록 최저~5위 표시, 쿠폰·적립액 제외, 사이트 표기 단가와 교차 검증(⚠), 배지 클릭=계산 근거 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/unit-price.user.js) |
 | 네이버 블로그 리더 | 네이버 블로그 | iframe 벗기기, 본문만 보기, 텍스트·이미지 링크 복사, 이미지 전체 저장, 복사 제한 해제 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/naver-blog-reader.user.js) |
 | 텍스트 렌즈 | 글 쓸 때 (모든 사이트) | 선택 후 `Alt+W` → 미니 창: 글자 수·바이트·읽기/나레이션 시간, 자주 틀리는 표현·띄어쓰기·번역투·긴 문장·광고 위험 표현 즉시 검사, 바른 API 정밀 맞춤법, 모두 적용·복사·입력칸에 바꿔 넣기 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/text-lens.user.js) |
-| 넷플릭스 플러스 | 넷플릭스 볼 때 | 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 우클릭 = 원형 메뉴(재생·±10초·배속·다음 화·전체 화면). 이동은 넷플릭스 자체 기능으로 해서 오류 없음 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/netflix-plus.user.js) |
+| 넷플릭스 플러스 | 넷플릭스 볼 때 | 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 가운데 더블클릭 = 1배속, 우클릭 = 원형 메뉴(재생·±10초·배속·다음 화·전체 화면). 이동은 넷플릭스 자체 기능으로 해서 오류 없음 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/netflix-plus.user.js) |
 
 ## 처음 한 번
 1. `chrome://extensions` → Tampermonkey **세부정보** → **사용자 스크립트 허용** 켜기 (Chrome 138+)
@@ -40,7 +40,8 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 | 블로그 | `Alt+R` / `Esc` | 리더 열기·닫기 / 원문 |
 | 텍스트 | `Alt+W` | 선택한 글(또는 입력칸 선택 부분)로 미니 창 열기·닫기. 선택이 없으면 빈 창에 붙여넣기 |
 | 넷플릭스 | 휠 / Shift+휠 | 배속 ±0.1 (회차가 바뀌어도 유지) / 10초 이동 |
-| 넷플릭스 | 마우스 옆 버튼, 화면 좌·우 더블클릭 | 10초 뒤 / 앞 (가운데 더블클릭은 넷플릭스 기본 전체 화면) |
+| 넷플릭스 | 마우스 옆 버튼, 화면 좌·우 더블클릭 | 10초 뒤 / 앞 (Logi Options+ 등이 옆 버튼을 뒤로 가기 키·Alt+←/→ 로 바꿔 보내도 동작) |
+| 넷플릭스 | 화면 가운데 더블클릭 / 한 번 클릭 | 1배속으로 / 재생·정지 (전체 화면은 원형 메뉴 ⛶ 또는 `F`) |
 | 넷플릭스 | 우클릭 | 원형 메뉴: 누른 채 방향으로 끌었다 놓기, 또는 짧게 눌렀다 떼고 왼쪽 클릭. `Shift+우클릭` = 브라우저 기본 메뉴 |
 
 각 스크립트는 Tampermonkey 아이콘 메뉴에서 사이트별 끄기·옵션 변경이 됩니다.
