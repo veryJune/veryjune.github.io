@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.3.0
+// @version      2.3.1
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -9,6 +9,7 @@
 // @exclude      *://mail.google.com/*
 // @exclude      *://*.figma.com/*
 // @exclude      *://*.canva.com/*
+// @exclude      *://*.netflix.com/*
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
