@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.1.0
+// @version      1.2.0
 // @description  넷플릭스를 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 가운데 더블클릭 = 1배속, 우클릭 = 원형 메뉴(재생·이동·배속·다음 화·전체 화면)
 // @author       veryJune
 // @match        https://www.netflix.com/*
@@ -50,23 +50,23 @@
         document.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: sec < 0 ? 37 : 39, which: sec < 0 ? 37 : 39, bubbles: true }));
       }
     }
-    osd(`${sec < 0 ? '−' : '+'}${Math.abs(sec)}초`, sec < 0 ? '⏪' : '⏩');
+    osd(`${sec < 0 ? '−' : '+'}${Math.abs(sec)}초`, sec < 0 ? 'back' : 'fwd');
   }
   function togglePlay() {
     const p = nf(), v = video();
     if (p) { (p.isPaused?.() ?? v?.paused) ? p.play() : p.pause(); }
     else if (v) { v.paused ? v.play() : v.pause(); }
-    setTimeout(() => { const vv = video(); osd(vv?.paused ? '일시정지' : '재생', vv?.paused ? '⏸' : '▶'); }, 60);
+    setTimeout(() => { const vv = video(); osd(vv?.paused ? '일시정지' : '재생', vv?.paused ? 'pause' : 'play'); }, 60);
   }
   function setRate(r, quiet) {
     const v = video();
     wantRate = Math.round(Math.min(4, Math.max(0.25, r)) * 100) / 100;
     store.set('rate', wantRate);
     if (v) v.playbackRate = wantRate;
-    if (!quiet) osd(`${wantRate.toFixed(2)}×`, '⚡');
+    if (!quiet) osd(`${wantRate.toFixed(2)}×`, 'speed');
   }
   const clickUia = (...names) => { for (const n of names) { const b = document.querySelector(`[data-uia="${n}"]`); if (b) { b.click(); return true; } } return false; };
-  function nextEpisode() { if (!clickUia('control-next', 'next-episode-seamless-button', 'next-episode-seamless-button-draining')) osd('다음 화 버튼이 없습니다', '⏭'); }
+  function nextEpisode() { if (!clickUia('control-next', 'next-episode-seamless-button', 'next-episode-seamless-button-draining')) osd('다음 화 버튼이 없습니다', 'next'); }
   function fullscreen() {
     if (clickUia(document.fullscreenElement ? 'control-fullscreen-exit' : 'control-fullscreen-enter')) return;
     if (document.fullscreenElement) document.exitFullscreen(); else (document.querySelector('[data-uia="watch-video"]') || document.documentElement).requestFullscreen();
@@ -80,22 +80,39 @@
   let host = null, root = null;
   const CSS = `
   :host{all:initial}
-  .osd{position:fixed;left:50%;top:18%;transform:translate(-50%,0) scale(.96);z-index:2147483647;display:flex;align-items:center;gap:10px;padding:12px 20px;border-radius:16px;
-    background:rgba(20,20,22,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#fff;font:600 22px/1 -apple-system,"Pretendard","Malgun Gothic",sans-serif;
-    font-variant-numeric:tabular-nums;opacity:0;transition:opacity .18s,transform .18s;pointer-events:none}
-  .osd.on{opacity:1;transform:translate(-50%,0) scale(1)} .osd i{font-style:normal;font-size:20px}
-  .ring{position:fixed;z-index:2147483647;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;pointer-events:auto;
-    background:radial-gradient(circle,rgba(20,20,22,.0) 0 38px,rgba(18,18,20,.88) 39px 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-    box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.12);animation:pop .14s ease-out;user-select:none}
-  @keyframes pop{from{opacity:0;transform:scale(.85)}}
-  .hub{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;display:grid;place-items:center;text-align:center;
-    background:rgba(20,20,22,.9);box-shadow:inset 0 0 0 1px rgba(255,255,255,.15);color:#fff;font:700 16px/1.1 -apple-system,"Pretendard","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
-  .hub small{display:block;font-size:10px;font-weight:500;color:rgba(255,255,255,.55);margin-top:3px}
-  .it{position:absolute;width:72px;height:58px;margin:-29px 0 0 -36px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-    color:rgba(255,255,255,.88);font:600 11.5px/1.1 -apple-system,"Pretendard","Malgun Gothic",sans-serif;text-align:center;cursor:pointer;transition:background .1s,transform .1s}
-  .it b{font-size:19px;font-weight:600;line-height:1}
-  .it.on{background:#e50914;color:#fff;transform:scale(1.08)}
-  .it.off{opacity:.35}
+  /* 알림: 오른쪽 위 모서리, 아주 옅은 유리 */
+  .osd{position:fixed;top:14px;right:16px;z-index:2147483647;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 10px;border-radius:12px;
+    background:rgba(12,12,14,.26);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:rgba(255,255,255,.94);font:600 14px/1 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;
+    font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-shadow:0 1px 2px rgba(0,0,0,.45);opacity:0;transform:translateX(10px);transition:opacity .18s,transform .22s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+  .osd.on{opacity:1;transform:none}
+  .osd svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+  /* 원형 메뉴: 반투명 유리 + 부채꼴 칸 */
+  .ring{position:fixed;z-index:2147483647;width:248px;height:248px;margin:-124px 0 0 -124px;border-radius:50%;user-select:none;pointer-events:auto;
+    background:rgba(16,16,20,.34);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);
+    box-shadow:0 24px 60px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.16);
+    animation:pop .2s cubic-bezier(.2,.9,.3,1.25);font-family:-apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif}
+  @keyframes pop{from{opacity:0;transform:scale(.86)}}
+  .ring svg.w{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .ring .seg{fill:rgba(255,255,255,.025);transition:fill .12s}
+  .ring .seg.on{fill:rgba(255,255,255,.15)}
+  .ring .edge{fill:none;stroke:#e50914;stroke-width:3;stroke-linecap:round;opacity:0;transition:opacity .12s}
+  .ring .edge.on{opacity:1;filter:drop-shadow(0 0 6px rgba(229,9,20,.7))}
+  .ring .seg.off{fill:rgba(0,0,0,0)}
+  .it{position:absolute;width:64px;margin-left:-32px;display:flex;flex-direction:column;align-items:center;gap:5px;transform:translateY(-50%);
+    color:rgba(255,255,255,.78);font-size:11px;font-weight:500;letter-spacing:-.01em;text-align:center;pointer-events:none;transition:color .12s,transform .12s;
+    text-shadow:0 1px 3px rgba(0,0,0,.65);filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+  .it svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .14s cubic-bezier(.2,.9,.3,1.3)}
+  .it .tx{font-size:18px;font-weight:700;line-height:22px;height:22px;letter-spacing:-.02em}
+  .it.on{color:#fff} .it.on svg,.it.on .tx{transform:scale(1.15)}
+  .it.off{opacity:.28}
+  .hub{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:rgba(10,10,12,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:#fff}
+  .hub b{font-size:18px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .hub small{margin-top:2px;font-size:10px;color:rgba(255,255,255,.5)}
+  .hub .dir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .12s}
+  .hub .dir::after{content:"";position:absolute;left:-5px;top:-48px;border:5px solid transparent;border-bottom:7px solid #e50914}
+  .hub .dir.on{opacity:1}
   `;
   function ensure() {
     const parent = document.fullscreenElement || document.body || document.documentElement;
@@ -107,13 +124,23 @@
     }
     if (host.parentNode !== parent) parent.append(host); // 전체 화면에서도 보이게
   }
+  const NS = 'http://www.w3.org/2000/svg';
+  const ICON = {
+    play: 'M8 5.5l11 6.5-11 6.5z', pause: 'M8.5 5.5v13M15.5 5.5v13',
+    next: 'M5.5 5.5l9 6.5-9 6.5zM18.5 5.5v13',
+    fwd: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4', back: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4h4',
+    up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
+    fs: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', fsx: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
+    speed: 'M12 20a8 8 0 1 1 8-8M12 12l4-3',
+  };
+  const svgIcon = (d) => { const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); const pa = document.createElementNS(NS, 'path'); pa.setAttribute('d', d); sv.append(pa); return sv; };
   let osdT = 0;
   function osd(text, ico) {
     ensure();
     let o = root.querySelector('.osd');
     if (!o) { o = document.createElement('div'); o.className = 'osd'; root.append(o); }
-    o.replaceChildren(Object.assign(document.createElement('i'), { textContent: ico || '' }), text);
-    o.classList.add('on'); clearTimeout(osdT); osdT = setTimeout(() => o.classList.remove('on'), 900);
+    o.replaceChildren(...(ICON[ico] ? [svgIcon(ICON[ico])] : []), text);
+    o.classList.add('on'); clearTimeout(osdT); osdT = setTimeout(() => o.classList.remove('on'), 1000);
   }
 
   /* ───────── 휠: 배속 / Shift+휠: 10초 이동 ───────── */
@@ -188,46 +215,71 @@
 
   /* ───────── 우클릭 원형 메뉴 ───────── */
   // 위쪽부터 시계 방향 8칸
+  const hasNext = () => !!document.querySelector('[data-uia="control-next"],[data-uia^="next-episode-seamless-button"]');
   const ITEMS = [
-    { k: 'play', ico: '⏯', label: () => (video()?.paused ? '재생' : '일시정지'), run: togglePlay },
-    { k: 'fwd', ico: '⏩', label: () => `+${SEEK}초`, run: () => seek(SEEK) },
-    { k: 'up', ico: '⚡', label: () => `+${MENU_STEP}`, run: () => setRate(wantRate + MENU_STEP) },
-    { k: 'next', ico: '⏭', label: () => '다음 화', run: nextEpisode, off: () => !document.querySelector('[data-uia="control-next"],[data-uia^="next-episode-seamless-button"]') },
-    { k: 'reset', ico: '1×', label: () => '배속 초기화', run: () => setRate(1) },
-    { k: 'down', ico: '🐢', label: () => `−${MENU_STEP}`, run: () => setRate(wantRate - MENU_STEP) },
-    { k: 'back', ico: '⏪', label: () => `−${SEEK}초`, run: () => seek(-SEEK) },
-    { k: 'fs', ico: '⛶', label: () => (document.fullscreenElement ? '창 모드' : '전체 화면'), run: fullscreen },
+    { icon: () => (video()?.paused ? 'play' : 'pause'), label: () => (video()?.paused ? '재생' : '일시정지'), run: togglePlay },
+    { icon: () => 'next', label: () => '다음 화', run: nextEpisode, off: () => !hasNext() },
+    { icon: () => 'fwd', label: () => `+${SEEK}초`, run: () => seek(SEEK) },
+    { icon: () => 'up', label: () => `+${MENU_STEP}`, run: () => setRate(wantRate + MENU_STEP) },
+    { text: '1×', label: () => '배속 초기화', run: () => setRate(1) },
+    { icon: () => 'down', label: () => `−${MENU_STEP}`, run: () => setRate(wantRate - MENU_STEP) },
+    { icon: () => 'back', label: () => `−${SEEK}초`, run: () => seek(-SEEK) },
+    { icon: () => (document.fullscreenElement ? 'fsx' : 'fs'), label: () => (document.fullscreenElement ? '창 모드' : '전체 화면'), run: fullscreen },
   ];
   let ring = null;
+  const SZ = 248, C = SZ / 2, R1 = 46, R2 = 120, RI = 83;
+  const pt = (r, deg) => { const a = ((deg - 90) * Math.PI) / 180; return `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`; };
   function openRing(x, y) {
     ensure();
     closeRing();
     const el = document.createElement('div');
     el.className = 'ring';
-    const cx = Math.min(Math.max(x, 140), innerWidth - 140), cy = Math.min(Math.max(y, 140), innerHeight - 140);
+    const cx = Math.min(Math.max(x, C + 12), innerWidth - C - 12), cy = Math.min(Math.max(y, C + 12), innerHeight - C - 12);
     Object.assign(el.style, { left: `${cx}px`, top: `${cy}px` });
-    const hub = document.createElement('div');
-    hub.className = 'hub';
-    hub.append(`${(video()?.playbackRate || wantRate).toFixed(2)}×`, Object.assign(document.createElement('small'), { textContent: '현재 배속' }));
-    el.append(hub);
+    const w = document.createElementNS(NS, 'svg');
+    w.setAttribute('class', 'w'); w.setAttribute('viewBox', `0 0 ${SZ} ${SZ}`);
+    const segs = [], edges = [];
+    ITEMS.forEach((it, n) => { // 부채꼴 칸 (칸 사이 3도 틈)
+      const a0 = n * 45 - 21, a1 = n * 45 + 21;
+      const seg = document.createElementNS(NS, 'path');
+      seg.setAttribute('d', `M ${pt(R2, a0)} A ${R2} ${R2} 0 0 1 ${pt(R2, a1)} L ${pt(R1, a1)} A ${R1} ${R1} 0 0 0 ${pt(R1, a0)} Z`);
+      seg.setAttribute('class', `seg${it.off?.() ? ' off' : ''}`);
+      const edge = document.createElementNS(NS, 'path');
+      edge.setAttribute('d', `M ${pt(R2 - 2, a0 + 3)} A ${R2 - 2} ${R2 - 2} 0 0 1 ${pt(R2 - 2, a1 - 3)}`);
+      edge.setAttribute('class', 'edge');
+      w.append(seg, edge); segs.push(seg); edges.push(edge);
+    });
     const its = ITEMS.map((it, n) => {
-      const a = (n * 45 - 90) * (Math.PI / 180), R = 92;
+      const a = ((n * 45 - 90) * Math.PI) / 180;
       const b = document.createElement('div');
       b.className = `it${it.off?.() ? ' off' : ''}`;
-      Object.assign(b.style, { left: `${130 + Math.cos(a) * R}px`, top: `${130 + Math.sin(a) * R}px` });
-      b.append(Object.assign(document.createElement('b'), { textContent: it.ico }), it.label());
-      b.addEventListener('mouseenter', () => pick(n));
-      b.addEventListener('click', (e) => { e.stopPropagation(); run(n); });
-      el.append(b);
+      Object.assign(b.style, { left: `${C + Math.cos(a) * RI}px`, top: `${C + Math.sin(a) * RI}px` });
+      b.append(it.text ? Object.assign(document.createElement('span'), { className: 'tx', textContent: it.text }) : svgIcon(ICON[it.icon()]), it.label());
       return b;
     });
+    const dir = document.createElement('div'); dir.className = 'dir';
+    const hub = document.createElement('div'); hub.className = 'hub';
+    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), Object.assign(document.createElement('small'), { textContent: '현재 배속' }), dir);
+    el.append(w, ...its, hub);
+    // 마우스를 올린 방향의 칸이 반응 (버튼을 누르지 않고 고를 때)
+    el.addEventListener('mousemove', (e) => { if (!(e.buttons & 2)) pickAt(e.clientX, e.clientY); });
+    el.addEventListener('mouseleave', () => { if (ring && !ring.moved) pick(-1); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); if (ring.sel >= 0) run(ring.sel); else closeRing(); });
     root.append(el);
-    ring = { el, its, cx, cy, sel: -1, x0: x, y0: y, moved: false };
+    ring = { el, its, segs, edges, dir, cx, cy, sel: -1, x0: x, y0: y, moved: false };
   }
-  function pick(n) { if (!ring) return; ring.sel = n; ring.its.forEach((b, k) => b.classList.toggle('on', k === n)); }
+  function pick(n) {
+    if (!ring || ring.sel === n) return;
+    ring.sel = n;
+    ring.its.forEach((b, k) => b.classList.toggle('on', k === n && !ITEMS[k].off?.()));
+    ring.segs.forEach((g, k) => g.classList.toggle('on', k === n && !ITEMS[k].off?.()));
+    ring.edges.forEach((g, k) => g.classList.toggle('on', k === n && !ITEMS[k].off?.()));
+    ring.dir.classList.toggle('on', n >= 0);
+    if (n >= 0) ring.dir.style.transform = `rotate(${n * 45}deg)`;
+  }
   function pickAt(x, y) {
     const dx = x - ring.cx, dy = y - ring.cy;
-    if (Math.hypot(dx, dy) < 36) { pick(-1); return; } // 가운데 = 취소
+    if (Math.hypot(dx, dy) < R1 - 4) { pick(-1); return; } // 가운데 = 취소
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI + 90; // 위 = 0도
     pick(((Math.round(ang / 45) % 8) + 8) % 8);
   }
