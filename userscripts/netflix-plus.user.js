@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.6.0
-// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데를 잡고 돌리기 = 배속, 가운데 더블클릭 = 1배속 ↔ 이전 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
+// @version      1.7.0
+// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데 클릭 = 1배속 ↔ 이전 배속, 가운데 휠·잡고 돌리기 = 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
 // @author       veryJune
 // @match        https://www.netflix.com/*
 // @run-at       document-start
@@ -264,16 +264,27 @@
     hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), dir, kn);
     el.append(w, ...its, hub);
     hub.addEventListener('pointerdown', (e) => jogStart(e, hub, kn));
-    // 가운데 더블클릭: 1배속 ↔ 이전 배속
-    hub.addEventListener('dblclick', (e) => {
+    // 가운데 클릭: 1배속 ↔ 이전 배속
+    hub.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (performance.now() - jogEnd < 600) return; // 방금 돌렸으면 무시
+      if (jog || performance.now() - jogEnd < 300) return; // 방금 돌렸으면 무시
       const cur = video()?.playbackRate || wantRate;
       if (Math.abs(cur - 1) > 0.001) { store.set('prevRate', cur); setRate(1); }
       else setRate(store.get('prevRate', 1.5));
       hub.animate?.([{ transform: 'scale(.92)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
       setTimeout(refreshRing, 60);
     });
+    // 가운데 원 위에서 휠: 위로 = 빠르게, 아래로 = 느리게 (한 칸 = 0.1, 부드러운 스크롤 휠도 0.05 단위로 쌓아서)
+    let wheelAcc = 0;
+    hub.addEventListener('wheel', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      wheelAcc += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      const steps = Math.trunc(wheelAcc / 50);
+      if (!steps) return;
+      wheelAcc -= steps * 50;
+      setRate(Math.round((wantRate - steps * 0.05) * 20) / 20, true);
+      hub.querySelector('b').textContent = `${wantRate.toFixed(2)}×`;
+    }, { passive: false });
     // 마우스를 올린 방향의 칸이 반응 (버튼을 누르지 않고 고를 때)
     el.addEventListener('mousemove', (e) => { if (!(e.buttons & 2) && !jog) pickAt(e.clientX, e.clientY); });
     el.addEventListener('mouseleave', () => { if (ring && !ring.moved) pick(-1); });
