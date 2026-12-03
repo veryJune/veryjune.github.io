@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.5.0
-// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데를 잡고 돌리기 = 탐색, 가운데 더블클릭 = 1배속 ↔ 이전 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
+// @version      1.6.0
+// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데를 잡고 돌리기 = 배속, 가운데 더블클릭 = 1배속 ↔ 이전 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
 // @author       veryJune
 // @match        https://www.netflix.com/*
 // @run-at       document-start
@@ -117,12 +117,10 @@
   .hub{cursor:pointer;position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:rgba(10,10,12,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:#fff}
   .hub b{font-size:18px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-  .hub small{margin-top:2px;font-size:10px;color:rgba(255,255,255,.5)}
   .hub .dir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .12s}
   .hub .dir::after{content:"";position:absolute;left:-5px;top:-48px;border:5px solid transparent;border-bottom:7px solid #e50914}
   .hub .dir.on{opacity:1}
   .hub:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 0 0 2px rgba(229,9,20,.32)}
-  .hub small{line-height:1.25;text-align:center}
   .hub.jog{cursor:grabbing;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 0 0 2px rgba(229,9,20,.75),0 0 18px rgba(229,9,20,.35)}
   .hub .kn{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .12s}
   .hub .kn::after{content:"";position:absolute;left:-3.5px;top:-38px;width:7px;height:7px;border-radius:50%;background:#e50914;box-shadow:0 0 8px rgba(229,9,20,.9)}
@@ -263,8 +261,7 @@
     const dir = document.createElement('div'); dir.className = 'dir';
     const hub = document.createElement('div'); hub.className = 'hub';
     const kn = document.createElement('div'); kn.className = 'kn';
-    const sm = document.createElement('small'); sm.append('돌리면 탐색', document.createElement('br'), '더블클릭 1×↔');
-    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), sm, dir, kn);
+    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), dir, kn);
     el.append(w, ...its, hub);
     hub.addEventListener('pointerdown', (e) => jogStart(e, hub, kn));
     // 가운데 더블클릭: 1배속 ↔ 이전 배속
@@ -285,16 +282,14 @@
     ring = { el, its, segs, edges, dir, cx, cy, sel: -1, x0: x, y0: y, moved: false, tick: setInterval(refreshRing, 500) }; // 건너뛰기 버튼이 생기고 사라지는 걸 따라감
   }
 
-  /* ── 조그 다이얼: 가운데 원을 잡고 시계 방향 = 앞으로, 반시계 = 뒤로 (한 바퀴 = 30초) ── */
-  const JOG_TURN = 30;
+  /* ── 조그 다이얼: 가운데 원을 잡고 시계 방향 = 빠르게, 반시계 = 느리게 (한 바퀴 = 5배속만큼, 0.05 단위) ── */
+  const JOG_TURN = 5, RMIN = 0.25, RMAX = 4;
   let jog = null, jogEnd = -Infinity;
-  const fmt = (ms) => { const t = Math.max(0, Math.round(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   function jogStart(e, hub, kn) {
     if (e.button !== 0 || !ring) return;
     e.preventDefault();
     try { hub.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
-    const p = nf();
-    jog = { hub, kn, x0: e.clientX, y0: e.clientY, last: null, deg: 0, live: false, sec: 0, applied: 0, sent: 0, t0: p ? p.getCurrentTime() : null, at: 0 };
+    jog = { hub, kn, x0: e.clientX, y0: e.clientY, last: null, deg: 0, live: false, r0: wantRate, rate: wantRate };
     const move = (ev) => jogMove(ev);
     const up = () => { hub.removeEventListener('pointermove', move); hub.removeEventListener('pointerup', up); hub.removeEventListener('pointercancel', up); jogStop(); };
     hub.addEventListener('pointermove', move); hub.addEventListener('pointerup', up); hub.addEventListener('pointercancel', up);
@@ -307,35 +302,22 @@
     const a = (Math.atan2(dy, dx) * 180) / Math.PI;
     if (jog.last != null) { let d = a - jog.last; if (d > 180) d -= 360; if (d < -180) d += 360; jog.deg += d; }
     jog.last = a;
+    // 끝(0.25× / 4×)에 닿으면 더 돌려도 쌓이지 않게 → 반대로 돌리면 바로 반응
+    const k = JOG_TURN / 360;
+    jog.deg = Math.min((RMAX - jog.r0) / k, Math.max((RMIN - jog.r0) / k, jog.deg));
     if (!jog.live) { jog.live = true; jog.hub.classList.add('jog'); pick(-1); }
     jog.kn.style.transform = `rotate(${a + 90}deg)`;
-    jog.sec = Math.round((jog.deg / 360) * JOG_TURN);
-    jogShow();
-    const now = performance.now();
-    if (now - jog.at > 150) { jog.at = now; jogApply(); } // 돌리는 동안에도 화면이 따라옴
-  }
-  function jogShow() {
-    const b = jog.hub.querySelector('b'), sm = jog.hub.querySelector('small');
-    b.textContent = `${jog.sec < 0 ? '−' : '+'}${Math.abs(jog.sec)}초`;
-    sm.replaceChildren(jog.t0 != null ? fmt(jog.t0 + jog.sec * 1000) : '놓으면 끝');
-  }
-  function jogApply() {
-    const p = nf();
-    if (jog.sec === jog.applied) return; // 값이 그대로면 다시 보내지 않음
-    jog.applied = jog.sec;
-    if (p && jog.t0 != null) { const dur = p.getDuration?.() || Infinity; p.seek(Math.max(0, Math.min(dur - 1000, jog.t0 + jog.sec * 1000))); return; }
-    const steps = Math.trunc(jog.sec / 10); // 대체 방식은 10초 단위
-    if (steps !== jog.sent) { seekKeys(steps - jog.sent); jog.sent = steps; }
+    const r = Math.round((jog.r0 + jog.deg * k) * 20) / 20;
+    if (r !== jog.rate) { jog.rate = r; setRate(r, true); }
+    jog.hub.querySelector('b').textContent = `${jog.rate.toFixed(2)}×`;
   }
   function jogStop() {
     if (!jog) return;
     const j = jog;
     if (j.live) {
-      jogApply();
       jogEnd = performance.now();
       j.hub.classList.remove('jog');
-      const sm = j.hub.querySelector('small'); sm.replaceChildren('돌리면 탐색', document.createElement('br'), '더블클릭 1×↔');
-      if (j.sec) osd(`${j.sec < 0 ? '−' : '+'}${Math.abs(j.sec)}초`, j.sec < 0 ? 'back' : 'fwd');
+      if (j.rate !== j.r0) osd(`${j.rate.toFixed(2)}×`, 'speed');
     }
     jog = null;
     refreshRing();
