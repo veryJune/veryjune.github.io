@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.3.0
-// @description  넷플릭스를 마우스만으로: 휠 = 배속, Shift+휠 = 10초 이동, 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 가운데 더블클릭 = 1배속, 우클릭 = 원형 메뉴(재생·이동·배속·다음 화·전체 화면)
+// @version      1.4.0
+// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화·±10초·배속·전체 화면, 가운데 더블클릭 = 1배속 ↔ 이전 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
 // @author       veryJune
 // @match        https://www.netflix.com/*
 // @run-at       document-start
@@ -15,7 +15,7 @@
 (() => {
   'use strict';
 
-  const SEEK = 10, STEP = 0.1, MENU_STEP = 0.25;
+  const SEEK = 10, MENU_STEP = 0.25;
   const store = {
     get: (k, d) => { try { const v = localStorage.getItem(`nfplus.${k}`); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
     set: (k, v) => { try { localStorage.setItem(`nfplus.${k}`, JSON.stringify(v)); } catch (_) { /* noop */ } },
@@ -106,7 +106,7 @@
   .it .tx{font-size:18px;font-weight:700;line-height:22px;height:22px;letter-spacing:-.02em}
   .it.on{color:#fff} .it.on svg,.it.on .tx{transform:scale(1.15)}
   .it.off{opacity:.28}
-  .hub{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  .hub{cursor:pointer;position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
     background:rgba(10,10,12,.42);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:#fff}
   .hub b{font-size:18px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
   .hub small{margin-top:2px;font-size:10px;color:rgba(255,255,255,.5)}
@@ -143,24 +143,6 @@
     o.classList.add('on'); clearTimeout(osdT); osdT = setTimeout(() => o.classList.remove('on'), 1000);
   }
 
-  /* ───────── 휠: 배속 / Shift+휠: 10초 이동 ───────── */
-  let acc = 0;
-  const lastWheel = { rate: 0, seek: 0 };
-  window.addEventListener('wheel', (e) => {
-    if (ring || !inVideo(e.clientX, e.clientY)) return;
-    e.preventDefault(); e.stopPropagation();
-    // 윈도우 크롬은 Shift+휠을 가로 스크롤(deltaX)로 바꿔 보냄
-    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-    const dd = e.deltaMode === 1 ? d * 40 : d;
-    if (acc && Math.sign(dd) !== Math.sign(acc)) acc = 0; // 방향이 바뀌면 새로 셈
-    acc += dd;
-    const now = performance.now(), mode = e.shiftKey ? 'seek' : 'rate';
-    if (Math.abs(acc) < 50 || now - lastWheel[mode] < (mode === 'seek' ? 220 : 70)) return; // 트랙패드 연속 신호 정리 (배속·이동 따로)
-    lastWheel[mode] = now;
-    const dir = acc < 0 ? 1 : -1; acc = 0;
-    if (e.shiftKey) seek(dir * SEEK); else setRate((video()?.playbackRate || wantRate) + dir * STEP);
-  }, { capture: true, passive: false });
-
   /* ───────── 마우스 옆 버튼: 10초 뒤/앞 (브라우저 뒤로 가기 막음) ───────── */
   const side = (e) => e.button === 3 || e.button === 4;
   ['mousedown', 'pointerdown', 'auxclick'].forEach((t) => window.addEventListener(t, (e) => { if (side(e) && video()) { e.preventDefault(); e.stopPropagation(); } }, true));
@@ -190,18 +172,19 @@
     const r = c.getBoundingClientRect(), vr = v.getBoundingClientRect();
     return r.width * r.height < vr.width * vr.height * 0.5;
   };
-  const ours = (e, v) => e.button === 0 && !ring && v && inVideo(e.clientX, e.clientY, v) && !onControl(e.composedPath?.()[0] || e.target, v) && !(host && e.composedPath().includes(host));
+  // 좌·우 30%만 직접 처리. 가운데는 넷플릭스 기본(한 번 = 재생/정지, 더블클릭 = 전체 화면)
+  const ours = (e, v) => e.button === 0 && !ring && v && inVideo(e.clientX, e.clientY, v) && !!zone(e.clientX, v) && !onControl(e.composedPath?.()[0] || e.target, v) && !(host && e.composedPath().includes(host));
   let clickT = 0;
   window.addEventListener('click', (e) => {
     if (performance.now() - swallow < 600) { e.preventDefault(); e.stopImmediatePropagation(); return; } // 메뉴를 닫은 클릭은 여기서 끝
     const v = video();
     if (!ours(e, v)) return;
-    // 클릭을 직접 처리: 한 번이면 재생/정지, 두 번이면 이동·1배속 (넷플릭스가 두 번 토글하며 끊기는 것 방지)
+    // 좌·우 클릭을 직접 처리: 한 번이면 재생/정지, 두 번이면 10초 이동 (넷플릭스가 두 번 토글하며 끊기는 것 방지)
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.detail >= 2) {
       clearTimeout(clickT);
       const z = zone(e.clientX, v);
-      if (z) seek(z * SEEK); else setRate(1);
+      seek(z * SEEK);
       return;
     }
     clickT = setTimeout(togglePlay, 240);
@@ -209,7 +192,7 @@
   window.addEventListener('dblclick', (e) => {
     const v = video();
     if (!ours(e, v)) return;
-    e.preventDefault(); e.stopImmediatePropagation(); // 넷플릭스의 더블클릭 전체 화면 전환 대신 우리 동작 (전체 화면은 원형 메뉴·F 키)
+    e.preventDefault(); e.stopImmediatePropagation(); // 좌·우에서는 넷플릭스 전체 화면 전환 대신 10초 이동
   }, true);
   // 넷플릭스가 mousedown/pointerdown 단계에서 재생을 토글하는 경우까지 막음
   ['mousedown', 'pointerdown', 'mouseup', 'pointerup'].forEach((t) => window.addEventListener(t, (e) => { if (ours(e, video())) e.stopImmediatePropagation(); }, true));
@@ -227,7 +210,7 @@
     { icon: () => 'back', label: () => `−${SEEK}초`, run: () => seek(-SEEK) },
     { icon: () => (document.fullscreenElement ? 'fsx' : 'fs'), label: () => (document.fullscreenElement ? '창 모드' : '전체 화면'), run: fullscreen },
   ];
-  let ring = null, swallow = 0;
+  let ring = null, swallow = -Infinity; // 0으로 두면 페이지 열린 직후 0.6초 동안 클릭이 먹히지 않음
   const SZ = 248, C = SZ / 2, R1 = 46, R2 = 120, RI = 83;
   const pt = (r, deg) => { const a = ((deg - 90) * Math.PI) / 180; return `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`; };
   function openRing(x, y) {
@@ -260,8 +243,17 @@
     });
     const dir = document.createElement('div'); dir.className = 'dir';
     const hub = document.createElement('div'); hub.className = 'hub';
-    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), Object.assign(document.createElement('small'), { textContent: '현재 배속' }), dir);
+    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), Object.assign(document.createElement('small'), { textContent: '더블클릭 1× ↔' }), dir);
     el.append(w, ...its, hub);
+    // 가운데 더블클릭: 1배속 ↔ 이전 배속
+    hub.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const cur = video()?.playbackRate || wantRate;
+      if (Math.abs(cur - 1) > 0.001) { store.set('prevRate', cur); setRate(1); }
+      else setRate(store.get('prevRate', 1.5));
+      hub.animate?.([{ transform: 'scale(.92)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
+      setTimeout(refreshRing, 60);
+    });
     // 마우스를 올린 방향의 칸이 반응 (버튼을 누르지 않고 고를 때)
     el.addEventListener('mousemove', (e) => { if (!(e.buttons & 2)) pickAt(e.clientX, e.clientY); });
     el.addEventListener('mouseleave', () => { if (ring && !ring.moved) pick(-1); });
