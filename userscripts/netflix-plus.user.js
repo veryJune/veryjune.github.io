@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.4.0
-// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화·±10초·배속·전체 화면, 가운데 더블클릭 = 1배속 ↔ 이전 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
+// @version      1.5.0
+// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데를 잡고 돌리기 = 탐색, 가운데 더블클릭 = 1배속 ↔ 이전 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
 // @author       veryJune
 // @match        https://www.netflix.com/*
 // @run-at       document-start
@@ -39,17 +39,17 @@
       return id ? vp.getVideoPlayerBySessionId(id) : null;
     } catch (_) { return null; }
   }
+  // 대체: 넷플릭스 기본 단축키(←/→ = 10초)를 n번 보냄 (음수 = 뒤로)
+  function seekKeys(n) {
+    const key = n < 0 ? 'ArrowLeft' : 'ArrowRight';
+    for (let k = 0; k < Math.abs(n); k++) document.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: n < 0 ? 37 : 39, which: n < 0 ? 37 : 39, bubbles: true }));
+  }
   function seek(sec) {
     const p = nf();
     if (p) {
       const dur = p.getDuration?.() || Infinity;
       p.seek(Math.max(0, Math.min(dur - 1000, p.getCurrentTime() + sec * 1000)));
-    } else { // 대체: 넷플릭스 기본 단축키(←/→ = 10초)를 보냄
-      const key = sec < 0 ? 'ArrowLeft' : 'ArrowRight';
-      for (let n = 0; n < Math.max(1, Math.round(Math.abs(sec) / 10)); n++) {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: sec < 0 ? 37 : 39, which: sec < 0 ? 37 : 39, bubbles: true }));
-      }
-    }
+    } else seekKeys(sec < 0 ? -Math.max(1, Math.round(-sec / 10)) : Math.max(1, Math.round(sec / 10)));
     osd(`${sec < 0 ? '−' : '+'}${Math.abs(sec)}초`, sec < 0 ? 'back' : 'fwd');
   }
   function togglePlay() {
@@ -66,6 +66,14 @@
     if (!quiet) osd(`${wantRate.toFixed(2)}×`, 'speed');
   }
   const clickUia = (...names) => { for (const n of names) { const b = document.querySelector(`[data-uia="${n}"]`); if (b) { b.click(); return true; } } return false; };
+  // 오프닝·요약 건너뛰기 버튼 (넷플릭스가 띄워 줄 때만 있음)
+  function skipBtn() {
+    const b = document.querySelector('[data-uia^="player-skip"]')
+      || [...document.querySelectorAll('button')].find((x) => /건너뛰기|skip (intro|recap|credits)/i.test(x.textContent || '') && x.getClientRects().length);
+    if (!b) return null;
+    const t = `${b.getAttribute('data-uia') || ''} ${b.textContent || ''}`;
+    return { b, label: /recap|요약/i.test(t) ? '요약 넘김' : /intro|오프닝|인트로/i.test(t) ? '오프닝 넘김' : '넘기기', full: (b.textContent || '건너뛰기').trim() };
+  }
   function nextEpisode() { if (!clickUia('control-next', 'next-episode-seamless-button', 'next-episode-seamless-button-draining')) osd('다음 화 버튼이 없습니다', 'next'); }
   function fullscreen() {
     if (clickUia(document.fullscreenElement ? 'control-fullscreen-exit' : 'control-fullscreen-enter')) return;
@@ -113,6 +121,15 @@
   .hub .dir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .12s}
   .hub .dir::after{content:"";position:absolute;left:-5px;top:-48px;border:5px solid transparent;border-bottom:7px solid #e50914}
   .hub .dir.on{opacity:1}
+  .hub:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 0 0 2px rgba(229,9,20,.32)}
+  .hub small{line-height:1.25;text-align:center}
+  .hub.jog{cursor:grabbing;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 0 0 2px rgba(229,9,20,.75),0 0 18px rgba(229,9,20,.35)}
+  .hub .kn{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .12s}
+  .hub .kn::after{content:"";position:absolute;left:-3.5px;top:-38px;width:7px;height:7px;border-radius:50%;background:#e50914;box-shadow:0 0 8px rgba(229,9,20,.9)}
+  .hub.jog .kn{opacity:1}
+  /* 상황별 칸 (오프닝·요약 넘기기): 붉은 기운으로 바뀐 걸 알림 */
+  .ring .seg.ctx{fill:rgba(229,9,20,.16)} .ring .seg.ctx.on{fill:rgba(229,9,20,.3)}
+  .it.ctx{color:#fff} .it.ctx svg{stroke:#ff4d55}
   `;
   function ensure() {
     const parent = document.fullscreenElement || document.body || document.documentElement;
@@ -131,7 +148,7 @@
     fwd: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4', back: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4h4',
     up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6',
     fs: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', fsx: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
-    speed: 'M12 20a8 8 0 1 1 8-8M12 12l4-3',
+    speed: 'M12 20a8 8 0 1 1 8-8M12 12l4-3', skip: 'M5 6l6 6-6 6M13 6l6 6-6 6',
   };
   const svgIcon = (d) => { const sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); const pa = document.createElementNS(NS, 'path'); pa.setAttribute('d', d); sv.append(pa); return sv; };
   let osdT = 0;
@@ -202,7 +219,9 @@
   const hasNext = () => !!document.querySelector('[data-uia="control-next"],[data-uia^="next-episode-seamless-button"]');
   const ITEMS = [
     { icon: () => (video()?.paused ? 'play' : 'pause'), label: () => (video()?.paused ? '재생' : '일시정지'), run: togglePlay },
-    { icon: () => 'next', label: () => '다음 화', run: nextEpisode, off: () => !hasNext() },
+    // 상황별 칸: 넷플릭스가 "오프닝/요약 건너뛰기"를 띄우면 그걸로, 아니면 다음 화
+    { icon: () => (skipBtn() ? 'skip' : 'next'), label: () => skipBtn()?.label || '다음 화', ctx: () => !!skipBtn(),
+      run: () => { const s = skipBtn(); if (s) { s.b.click(); osd(s.full, 'skip'); } else nextEpisode(); }, off: () => !skipBtn() && !hasNext() },
     { icon: () => 'fwd', label: () => `+${SEEK}초`, run: () => seek(SEEK) },
     { icon: () => 'up', label: () => `+${MENU_STEP}`, run: () => setRate(wantRate + MENU_STEP) },
     { text: '1×', label: () => '배속 초기화', run: () => setRate(1) },
@@ -227,7 +246,7 @@
       const a0 = n * 45 - 21, a1 = n * 45 + 21;
       const seg = document.createElementNS(NS, 'path');
       seg.setAttribute('d', `M ${pt(R2, a0)} A ${R2} ${R2} 0 0 1 ${pt(R2, a1)} L ${pt(R1, a1)} A ${R1} ${R1} 0 0 0 ${pt(R1, a0)} Z`);
-      seg.setAttribute('class', `seg${it.off?.() ? ' off' : ''}`);
+      seg.setAttribute('class', `seg${it.off?.() ? ' off' : ''}${it.ctx?.() ? ' ctx' : ''}`);
       const edge = document.createElementNS(NS, 'path');
       edge.setAttribute('d', `M ${pt(R2 - 2, a0 + 3)} A ${R2 - 2} ${R2 - 2} 0 0 1 ${pt(R2 - 2, a1 - 3)}`);
       edge.setAttribute('class', 'edge');
@@ -236,18 +255,22 @@
     const its = ITEMS.map((it, n) => {
       const a = ((n * 45 - 90) * Math.PI) / 180;
       const b = document.createElement('div');
-      b.className = `it${it.off?.() ? ' off' : ''}`;
+      b.className = `it${it.off?.() ? ' off' : ''}${it.ctx?.() ? ' ctx' : ''}`;
       Object.assign(b.style, { left: `${C + Math.cos(a) * RI}px`, top: `${C + Math.sin(a) * RI}px` });
       fillItem(b, it);
       return b;
     });
     const dir = document.createElement('div'); dir.className = 'dir';
     const hub = document.createElement('div'); hub.className = 'hub';
-    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), Object.assign(document.createElement('small'), { textContent: '더블클릭 1× ↔' }), dir);
+    const kn = document.createElement('div'); kn.className = 'kn';
+    const sm = document.createElement('small'); sm.append('돌리면 탐색', document.createElement('br'), '더블클릭 1×↔');
+    hub.append(Object.assign(document.createElement('b'), { textContent: `${(video()?.playbackRate || wantRate).toFixed(2)}×` }), sm, dir, kn);
     el.append(w, ...its, hub);
+    hub.addEventListener('pointerdown', (e) => jogStart(e, hub, kn));
     // 가운데 더블클릭: 1배속 ↔ 이전 배속
     hub.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (performance.now() - jogEnd < 600) return; // 방금 돌렸으면 무시
       const cur = video()?.playbackRate || wantRate;
       if (Math.abs(cur - 1) > 0.001) { store.set('prevRate', cur); setRate(1); }
       else setRate(store.get('prevRate', 1.5));
@@ -255,11 +278,67 @@
       setTimeout(refreshRing, 60);
     });
     // 마우스를 올린 방향의 칸이 반응 (버튼을 누르지 않고 고를 때)
-    el.addEventListener('mousemove', (e) => { if (!(e.buttons & 2)) pickAt(e.clientX, e.clientY); });
+    el.addEventListener('mousemove', (e) => { if (!(e.buttons & 2) && !jog) pickAt(e.clientX, e.clientY); });
     el.addEventListener('mouseleave', () => { if (ring && !ring.moved) pick(-1); });
-    el.addEventListener('click', (e) => { e.stopPropagation(); if (ring.sel >= 0) run(ring.sel); }); // 메뉴는 바깥을 클릭해야 닫힘
+    el.addEventListener('click', (e) => { e.stopPropagation(); if (jog || performance.now() - jogEnd < 300) return; if (ring.sel >= 0) run(ring.sel); }); // 메뉴는 바깥을 클릭해야 닫힘
     root.append(el);
-    ring = { el, its, segs, edges, dir, cx, cy, sel: -1, x0: x, y0: y, moved: false };
+    ring = { el, its, segs, edges, dir, cx, cy, sel: -1, x0: x, y0: y, moved: false, tick: setInterval(refreshRing, 500) }; // 건너뛰기 버튼이 생기고 사라지는 걸 따라감
+  }
+
+  /* ── 조그 다이얼: 가운데 원을 잡고 시계 방향 = 앞으로, 반시계 = 뒤로 (한 바퀴 = 30초) ── */
+  const JOG_TURN = 30;
+  let jog = null, jogEnd = -Infinity;
+  const fmt = (ms) => { const t = Math.max(0, Math.round(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+  function jogStart(e, hub, kn) {
+    if (e.button !== 0 || !ring) return;
+    e.preventDefault();
+    try { hub.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+    const p = nf();
+    jog = { hub, kn, x0: e.clientX, y0: e.clientY, last: null, deg: 0, live: false, sec: 0, applied: 0, sent: 0, t0: p ? p.getCurrentTime() : null, at: 0 };
+    const move = (ev) => jogMove(ev);
+    const up = () => { hub.removeEventListener('pointermove', move); hub.removeEventListener('pointerup', up); hub.removeEventListener('pointercancel', up); jogStop(); };
+    hub.addEventListener('pointermove', move); hub.addEventListener('pointerup', up); hub.addEventListener('pointercancel', up);
+  }
+  function jogMove(e) {
+    if (!jog || !ring) return;
+    const dx = e.clientX - ring.cx, dy = e.clientY - ring.cy;
+    if (!jog.live && Math.hypot(e.clientX - jog.x0, e.clientY - jog.y0) < 6) return; // 살짝 떨린 건 클릭으로 봄
+    if (Math.hypot(dx, dy) < 12) return; // 중심에 너무 가까우면 각도가 튀므로 건너뜀
+    const a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (jog.last != null) { let d = a - jog.last; if (d > 180) d -= 360; if (d < -180) d += 360; jog.deg += d; }
+    jog.last = a;
+    if (!jog.live) { jog.live = true; jog.hub.classList.add('jog'); pick(-1); }
+    jog.kn.style.transform = `rotate(${a + 90}deg)`;
+    jog.sec = Math.round((jog.deg / 360) * JOG_TURN);
+    jogShow();
+    const now = performance.now();
+    if (now - jog.at > 150) { jog.at = now; jogApply(); } // 돌리는 동안에도 화면이 따라옴
+  }
+  function jogShow() {
+    const b = jog.hub.querySelector('b'), sm = jog.hub.querySelector('small');
+    b.textContent = `${jog.sec < 0 ? '−' : '+'}${Math.abs(jog.sec)}초`;
+    sm.replaceChildren(jog.t0 != null ? fmt(jog.t0 + jog.sec * 1000) : '놓으면 끝');
+  }
+  function jogApply() {
+    const p = nf();
+    if (jog.sec === jog.applied) return; // 값이 그대로면 다시 보내지 않음
+    jog.applied = jog.sec;
+    if (p && jog.t0 != null) { const dur = p.getDuration?.() || Infinity; p.seek(Math.max(0, Math.min(dur - 1000, jog.t0 + jog.sec * 1000))); return; }
+    const steps = Math.trunc(jog.sec / 10); // 대체 방식은 10초 단위
+    if (steps !== jog.sent) { seekKeys(steps - jog.sent); jog.sent = steps; }
+  }
+  function jogStop() {
+    if (!jog) return;
+    const j = jog;
+    if (j.live) {
+      jogApply();
+      jogEnd = performance.now();
+      j.hub.classList.remove('jog');
+      const sm = j.hub.querySelector('small'); sm.replaceChildren('돌리면 탐색', document.createElement('br'), '더블클릭 1×↔');
+      if (j.sec) osd(`${j.sec < 0 ? '−' : '+'}${Math.abs(j.sec)}초`, j.sec < 0 ? 'back' : 'fwd');
+    }
+    jog = null;
+    refreshRing();
   }
   function pick(n) {
     if (!ring || ring.sel === n) return;
@@ -282,10 +361,12 @@
   // 실행해도 메뉴는 그대로 두고 표시만 갱신 (배속 숫자·재생/일시정지·전체 화면 등)
   function refreshRing() {
     if (!ring) return;
-    ring.el.querySelector('.hub b').textContent = `${(video()?.playbackRate || wantRate).toFixed(2)}×`;
+    if (!jog) ring.el.querySelector('.hub b').textContent = `${(video()?.playbackRate || wantRate).toFixed(2)}×`;
     ITEMS.forEach((it, k) => {
-      const off = !!it.off?.();
+      const off = !!it.off?.(), ctx = !!it.ctx?.();
       fillItem(ring.its[k], it);
+      ring.its[k].classList.toggle('ctx', ctx);
+      ring.segs[k].classList.toggle('ctx', ctx);
       ring.its[k].classList.toggle('off', off);
       ring.segs[k].classList.toggle('off', off);
       ring.its[k].classList.toggle('on', k === ring.sel && !off);
@@ -298,7 +379,7 @@
     ring?.its[n].animate?.([{ transform: 'translateY(-50%) scale(.9)' }, { transform: 'translateY(-50%) scale(1)' }], { duration: 160, easing: 'ease-out' }); // 눌림 피드백
     setTimeout(refreshRing, 120);
   }
-  function closeRing() { ring?.el.remove(); ring = null; }
+  function closeRing() { if (ring) { clearInterval(ring.tick); ring.el.remove(); } ring = null; jog = null; }
 
   // 윈도우는 우클릭 메뉴를 버튼을 "뗄 때" 띄움 → 그 순간 마우스가 원형 메뉴 위에 있어도 막아야 함
   let ringAt = 0;
