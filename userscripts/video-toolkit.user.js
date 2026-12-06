@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.5.0
+// @version      2.6.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -30,7 +30,9 @@
     scrubber: GM_getValue('scrubber', true),
     fps: GM_getValue('fps', 30),
     pinned: GM_getValue('pinned', false),
+    wheelSpeed: GM_getValue('wheelSpeed', false),
   };
+  const barPosAll = GM_getValue('barPos', {}); // 사이트별 툴바 위치 [가로 0~1, 세로 0~1]
   const disabledHosts = GM_getValue('disabledHosts', []);
   const siteOff = disabledHosts.includes(HOST);
 
@@ -38,6 +40,8 @@
 
 툴바
   배속 숫자   클릭해서 직접 입력 · 휠로 0.05 단위 · 우클릭 1.0x
+  툴바 이동   툴바를 끌어서 원하는 자리에 (사이트별 기억, 메뉴에서 초기화)
+  영상 위 휠  메뉴에서 켜면 영상 위 아무 데서나 휠 = 배속 ±0.1
   📌          툴바 고정 + 전체 기능 (−/+ 길게 누르기, 캡처, 프레임, 반복…)
   ▶ / ❚❚     탐색바 왼쪽 재생·일시정지 (인스타·틱톡 등)
   Space      위 사이트에서 영상 위에 마우스가 있을 때 재생·일시정지
@@ -60,6 +64,8 @@
     const list = [24, 25, 30, 50, 60];
     GM_setValue('fps', list[(list.indexOf(CFG.fps) + 1) % list.length]); location.reload();
   });
+  GM_registerMenuCommand(`${CFG.wheelSpeed ? '✅' : '⬜'} 영상 위 아무 데서나 휠 = 배속`, () => { GM_setValue('wheelSpeed', !CFG.wheelSpeed); location.reload(); });
+  if (barPosAll[HOST]) GM_registerMenuCommand('↺ 툴바 위치 초기화 (이 사이트)', () => { const all = GM_getValue('barPos', {}); delete all[HOST]; GM_setValue('barPos', all); location.reload(); });
   GM_registerMenuCommand('⌨️ 사용법 보기', () => alert(HELP));
   // 안 뜨는 사이트 원인 찾기: 영상이 어디(이 페이지·iframe·Shadow DOM)에 있는지, iframe 안에서 툴킷이 실행되는지 보여줌
   const IS_TOP = window === window.top;
@@ -172,6 +178,7 @@
   .bar{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;max-width:calc(100% - 16px);padding:3px;border-radius:11px;
     background:rgba(16,16,18,.38);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);border:1px solid rgba(255,255,255,.12);
     box-shadow:0 4px 18px rgba(0,0,0,.18);pointer-events:auto;transition:opacity .22s,transform .22s,background .18s}
+  .bar.moved{translate:var(--tx) var(--ty)} .bar.drag{cursor:grabbing;transition:none} .bar:not(.drag) .main{cursor:grab}
   .bar:hover,.pinned .bar{background:rgba(16,16,18,.74);box-shadow:0 8px 28px rgba(0,0,0,.35)}
   .idle .bar,.idle .scrub{opacity:0;transform:translateY(-3px);pointer-events:none}
   .main{display:flex;align-items:center;gap:1px}
@@ -298,6 +305,38 @@
     // HUD 조작이 사이트(일시정지 토글 등)로 새지 않게
     ['pointerdown', 'mousedown', 'click', 'dblclick'].forEach((t) => ui.wrap.addEventListener(t, (e) => e.stopPropagation()));
 
+    // 툴바 끌어서 옮기기 (5px 넘게 움직여야 이동으로 봄 → 그냥 클릭은 그대로 동작)
+    let drag = null, dragEnd = -Infinity;
+    ui.bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || ui.editing || e.composedPath()[0]?.classList?.contains('spdin')) return;
+      const wr = ui.wrap.getBoundingClientRect(), br = ui.bar.getBoundingClientRect();
+      drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, l0: br.left - wr.left, t0: br.top - wr.top, on: false };
+      window.addEventListener('pointermove', dragMove, true);
+      ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, endDrag, true));
+    });
+    const dragMove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.on) {
+        if (Math.hypot(dx, dy) < 5) return;
+        drag.on = true; ui.bar.classList.add('drag');
+      }
+      const wr = ui.wrap.getBoundingClientRect(), bw = ui.bar.offsetWidth, bh = ui.bar.offsetHeight;
+      const fx = wr.width > bw ? clamp((drag.l0 + dx) / (wr.width - bw), 0, 1) : 0;
+      const fy = wr.height > bh ? clamp((drag.t0 + dy) / (wr.height - bh), 0, 1) : 0;
+      barPos = [Math.round(fx * 1000) / 1000, Math.round(fy * 1000) / 1000];
+      applyBarPos(); wake();
+    };
+    const endDrag = () => {
+      window.removeEventListener('pointermove', dragMove, true);
+      ['pointerup', 'pointercancel'].forEach((t) => window.removeEventListener(t, endDrag, true));
+      if (!drag) return;
+      if (drag.on) { dragEnd = performance.now(); ui.bar.classList.remove('drag'); const all = GM_getValue('barPos', {}); all[HOST] = barPos; GM_setValue('barPos', all); }
+      drag = null;
+    };
+    ui.bar.addEventListener('click', (e) => { if (performance.now() - dragEnd < 250) { e.stopPropagation(); e.preventDefault(); } }, true); // 옮기고 놓을 때 버튼이 눌리지 않게
+    applyBarPos();
+
     const seekAt = (e) => {
       const r = ui.track.getBoundingClientRect();
       return clamp((e.clientX - r.left) / r.width, 0, 1) * (active?.duration || 0);
@@ -321,9 +360,18 @@
   document.addEventListener('fullscreenchange', attach);
 
   // 영상 위 오른쪽 위에 사이트 버튼(프로필 줄의 ···, 임베드 공유 버튼 등)이 겹쳐 있으면 그 아래로 툴바를 내림
-  let insetAt = 0;
+  let insetAt = 0, barPos = barPosAll[HOST] || null;
+  function applyBarPos() {
+    if (!ui) return;
+    const b = ui.bar;
+    b.classList.toggle('moved', !!barPos);
+    if (!barPos) { b.style.left = ''; b.style.right = ''; return; }
+    const [fx, fy] = barPos;
+    Object.assign(b.style, { left: `${fx * 100}%`, top: `${fy * 100}%`, right: 'auto' });
+    b.style.setProperty('--tx', `${-fx * 100}%`); b.style.setProperty('--ty', `${-fy * 100}%`);
+  }
   function placeBar(force) {
-    if (!ui || !active || (!force && performance.now() - insetAt < 800)) return;
+    if (!ui || !active || barPos || (!force && performance.now() - insetAt < 800)) return; // 직접 옮긴 위치가 있으면 자동 배치 안 함
     insetAt = performance.now();
     const r = active.getBoundingClientRect();
     let bottom = 0;
@@ -442,11 +490,19 @@
     if (d && s.a != null && s.b != null) ui.marks.append(h('div', { class: 'abm', style: `left:${(s.a / d) * 100}%;width:${((s.b - s.a) / d) * 100}%` }));
   }
 
+  // 툴바 바로 아래(아래 공간이 모자라면 위)에 붙일 위치 — 툴바를 옮겨도 따라감
+  function belowBar(el, need) {
+    const wr = ui.wrap.getBoundingClientRect(), br = ui.bar.getBoundingClientRect();
+    const below = br.bottom - wr.top + 6;
+    el.style.right = `${Math.max(8, wr.right - br.right)}px`;
+    if (barPos && below + need > wr.height && br.top - wr.top > need) { el.style.top = 'auto'; el.style.bottom = `${wr.bottom - br.top + 6}px`; }
+    else { el.style.bottom = ''; el.style.top = `${below}px`; }
+  }
   function toast(msg) {
     if (!ui) return;
     ui.wrap.querySelector('.toast')?.remove();
     const t = h('div', { class: 'toast', text: msg });
-    t.style.top = `${ui.bar.offsetTop + ui.bar.offsetHeight + 6}px`; // 툴바 바로 아래
+    belowBar(t, 30); // 툴바 바로 아래
     ui.wrap.append(t);
     setTimeout(() => t.remove(), 1200);
   }
@@ -548,7 +604,7 @@
     const p = ui.pop;
     p.replaceChildren();
     p.style.display = popKind ? '' : 'none';
-    p.style.top = `${ui.bar.offsetTop + ui.bar.offsetHeight + 6}px`;
+    belowBar(p, 220);
     const v = active;
     if (!popKind || !v) return;
 
@@ -672,7 +728,38 @@
       if (performance.now() - realMoveAt < 400) return; // 진짜 마우스 신호가 오고 있으면 그걸로 충분
       if (handlePoint(d.x, d.y, null)) { try { window.parent.postMessage({ __vrt: 'has' }, '*'); } catch (_) { /* noop */ } }
     } else if (d.__vrt === 'key' && typeof d.code === 'string') { if (!runKey(d.code, !!d.alt)) forwardKey(d.code, !!d.alt); }
+    else if (d.__vrt === 'wheel' && typeof d.dy === 'number' && CFG.wheelSpeed) { const v = target(); if (v) wheelSpeed(v, d.dy); else if (lastFrame && frameHasVideo.has(lastFrame)) { try { lastFrame.contentWindow.postMessage({ __vrt: 'wheel', dy: d.dy }, '*'); } catch (_) { /* noop */ } } }
   });
+
+  // 옵션: 영상 위 아무 데서나 휠 = 배속 (한 칸 ±0.1, 부드러운 스크롤 휠은 0.05 단위로 쌓아서)
+  let wheelAcc = 0;
+  function wheelSpeed(v, dy) {
+    wheelAcc += dy;
+    const n = Math.trunc(wheelAcc / 50);
+    if (!n) return;
+    wheelAcc -= n * 50;
+    setActive(v); speed(v, -n * 0.05, true); wake();
+  }
+  if (CFG.wheelSpeed) window.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !e.deltaY) return; // Ctrl+휠 확대 등은 그대로
+    if (hostEl && e.composedPath().includes(hostEl)) return; // 툴바 위 휠은 툴바가 처리
+    if (!VIDEOS.length && !FRAMES.length && !lastShadow) return;
+    const x = e.clientX, y = e.clientY, dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    const inside = (n) => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+    let v = active?.isConnected && inside(active) ? active : null;
+    let els = null;
+    if (!v) {
+      els = document.elementsFromPoint(x, y);
+      v = els.find((n) => n.tagName === 'VIDEO') || deepVideo(els, x, y) || [...VIDEOS].find(inside) || null;
+    }
+    if (v && isMainVideo(v)) { e.preventDefault(); e.stopImmediatePropagation(); wheelSpeed(v, dy); return; }
+    const fr = FRAMES.length && frameAt(els || document.elementsFromPoint(x, y)); // 영상이 iframe 안에 있으면 그쪽으로 전달
+    if (fr && frameHasVideo.has(fr.f)) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      lastFrame = fr.f; lastFrameAt = performance.now();
+      try { fr.f.contentWindow.postMessage({ __vrt: 'wheel', dy }, '*'); } catch (_) { /* noop */ }
+    }
+  }, { capture: true, passive: false });
 
   function target() {
     if (active?.isConnected && performance.now() - lastPointerIn < 15000) return active;
