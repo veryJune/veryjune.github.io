@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.4.1
+// @version      2.5.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -55,7 +55,7 @@
     GM_setValue('disabledHosts', siteOff ? disabledHosts.filter((h) => h !== HOST) : [...disabledHosts, HOST]);
     location.reload();
   });
-  GM_registerMenuCommand(`${CFG.scrubber ? '✅' : '⬜'} 탐색바 추가 (릴스·틱톡 등)`, () => { GM_setValue('scrubber', !CFG.scrubber); location.reload(); });
+  GM_registerMenuCommand(`${CFG.scrubber ? '✅' : '⬜'} 탐색바 추가 (사이트 탐색바 없는 곳만: 릴스 등)`, () => { GM_setValue('scrubber', !CFG.scrubber); location.reload(); });
   GM_registerMenuCommand(`🎞 프레임 이동 기준: ${CFG.fps}fps (클릭해 변경)`, () => {
     const list = [24, 25, 30, 50, 60];
     GM_setValue('fps', list[(list.indexOf(CFG.fps) + 1) % list.length]); location.reload();
@@ -345,7 +345,7 @@
     active = v;
     mount(); attach(); closePop(); placeBar(true);
     fitCache = getComputedStyle(v).objectFit;
-    ui.scrub.classList.toggle('show', CFG.scrubber && !NATIVE_SCRUB && !v.controls);
+    updateScrub();
     if (!v.__vrtLoop) {
       v.__vrtLoop = true;
       v.addEventListener('timeupdate', () => { const s = st(v); if (s.a != null && s.b != null && v.currentTime >= s.b) v.currentTime = s.a; });
@@ -353,8 +353,44 @@
     renderMarks();
   }
 
+  // 사이트 자체 탐색바가 있으면 우리 탐색바는 숨김 (인스타 릴스처럼 탐색바가 없는 곳에만 표시)
+  // 영상을 감싼 플레이어 영역 안에서 "영상 폭의 40% 이상인 가로 막대형 조작부"를 찾음 (음량 슬라이더 같은 작은 건 제외)
+  const SEEK_SEL = 'input[type="range"],[role="slider"],progress,[aria-valuemax],[class*="progress" i],[class*="seek" i],[class*="scrub" i],[class*="timeline" i],[class*="timebar" i],[class*="slider" i],[aria-label*="seek" i],[aria-label*="탐색"],[aria-label*="재생 위치"]';
+  const seekCache = new WeakMap();
+  const up = (el) => el.parentElement || el.getRootNode?.().host || null;
+  function hasOwnSeekbar(v) {
+    if (v.controls || NATIVE_SCRUB) return true;
+    const c = seekCache.get(v);
+    if (c && (c.has || performance.now() - c.at < 3000)) return c.has; // 한 번 찾으면 유지 (사이트 조작부가 숨었다 나타나도 깜빡이지 않게)
+    const vr = v.getBoundingClientRect(), area = vr.width * vr.height;
+    const roots = [];
+    for (let el = up(v), k = 0; el && el !== document.body && el !== document.documentElement && k < 8; el = up(el), k++) {
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height > area * 1.6) break; // 플레이어 바깥(목록·페이지)으로 나가면 멈춤
+      roots.push(el);
+      if (el.shadowRoot) roots.push(el.shadowRoot);
+    }
+    if (v.getRootNode() instanceof ShadowRoot) roots.push(v.getRootNode());
+    let has = false;
+    for (const root of roots) {
+      for (const el of root.querySelectorAll(SEEK_SEL)) {
+        if (el === v || (hostEl && (el === hostEl || hostEl.contains(el)))) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width >= vr.width * 0.4 && r.height <= Math.max(40, vr.height * 0.15)) { has = true; break; }
+      }
+      if (has) break;
+    }
+    seekCache.set(v, { has, at: performance.now() });
+    return has;
+  }
+  function updateScrub(force) {
+    if (!ui || !active) return;
+    ui.scrub.classList.toggle('show', CFG.scrubber && !hasOwnSeekbar(active));
+  }
+
   function wake() {
     if (!ui) return;
+    updateScrub();
     lastPointerIn = performance.now();
     ui.wrap.classList.remove('idle');
     placeBar();
