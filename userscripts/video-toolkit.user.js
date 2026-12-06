@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.4.0
+// @version      2.4.1
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -61,25 +61,52 @@
     GM_setValue('fps', list[(list.indexOf(CFG.fps) + 1) % list.length]); location.reload();
   });
   GM_registerMenuCommand('⌨️ 사용법 보기', () => alert(HELP));
-  // 안 뜨는 사이트 원인 찾기: 영상이 어디(이 페이지·iframe·Shadow DOM)에 있는지 보여줌
-  GM_registerMenuCommand(`🩺 영상 진단 (${window === window.top ? '이 페이지' : `iframe: ${HOST}`})`, () => {
+  // 안 뜨는 사이트 원인 찾기: 영상이 어디(이 페이지·iframe·Shadow DOM)에 있는지, iframe 안에서 툴킷이 실행되는지 보여줌
+  const IS_TOP = window === window.top;
+  function diagText() {
     const sz = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)}`; };
     const shadowVids = [];
     const walk = (root, d) => { if (d > 4) return; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { shadowVids.push(...el.shadowRoot.querySelectorAll('video')); walk(el.shadowRoot, d + 1); } };
     try { walk(document, 0); } catch (_) { /* noop */ }
     const vids = [...document.querySelectorAll('video')];
-    const frames = [...document.querySelectorAll('iframe')].filter((f) => { const r = f.getBoundingClientRect(); return r.width >= 200 && r.height >= 120; });
-    alert([
-      `영상 진단 — ${window === window.top ? '최상위 페이지' : 'iframe'} (${HOST})`,
-      `툴킷: ${siteOff ? '이 사이트에서 꺼져 있음 (메뉴에서 켜기)' : '켜짐'}`,
-      `영상: ${vids.length ? vids.map(sz).join(', ') : '없음'}`,
-      `Shadow DOM 속 영상: ${shadowVids.length ? shadowVids.map(sz).join(', ') : '없음'}`,
-      `큰 iframe: ${frames.length ? frames.map((f) => { let host = '(주소 없음)'; try { host = new URL(f.src, location.href).hostname || f.src.slice(0, 20); } catch (_) { /* noop */ } return `${host} ${sz(f)}`; }).join(', ') : '없음'}`,
-      '',
-      'iframe에 영상이 있으면 이 메뉴가 iframe 항목으로 한 번 더 보입니다.',
-      'iframe 항목이 아예 없으면 그 iframe에서는 Tampermonkey가 실행되지 않는 것입니다 (about:blank·blob 플레이어 등).',
-    ].join('\n'));
+    const bigFrames = [...document.querySelectorAll('iframe')].filter((f) => { const r = f.getBoundingClientRect(); return r.width >= 200 && r.height >= 120; });
+    const fdesc = (f) => {
+      let host = '(주소 없음)';
+      try { host = f.src ? new URL(f.src, location.href).hostname : (f.srcdoc ? 'srcdoc' : 'about:blank'); } catch (_) { /* noop */ }
+      const lim = [f.hasAttribute('sandbox') ? `sandbox="${f.getAttribute('sandbox')}"` : '', f.hasAttribute('credentialless') ? 'credentialless' : ''].filter(Boolean).join(' ');
+      return `${host} ${sz(f)}${lim ? ` [${lim}]` : ''}`;
+    };
+    return {
+      frames: bigFrames,
+      text: [
+        `■ ${IS_TOP ? '최상위 페이지' : 'iframe'} (${HOST}) — 툴킷 ${siteOff ? '꺼져 있음 (메뉴에서 켜기)' : '실행 중'}`,
+        `  영상: ${vids.length ? vids.map(sz).join(', ') : '없음'} / Shadow DOM 속 영상: ${shadowVids.length ? shadowVids.map(sz).join(', ') : '없음'}`,
+        `  큰 iframe: ${bigFrames.length ? bigFrames.map(fdesc).join(', ') : '없음'}`,
+      ].join('\n'),
+    };
+  }
+  // 하위 iframe에 물어보고 답을 모음 (답이 없으면 그 iframe에선 툴킷이 실행되지 않는 것)
+  function diagCollect(timeout) {
+    const me = diagText();
+    if (!me.frames.length) return Promise.resolve(me.text);
+    return new Promise((done) => {
+      const id = Math.random().toString(36).slice(2), got = new Map();
+      const on = (e) => { const d = e.data; if (d && d.__vrt === 'diag' && d.id === id) { const f = me.frames.find((x) => x.contentWindow === e.source); if (f) got.set(f, String(d.text)); } };
+      window.addEventListener('message', on);
+      me.frames.forEach((f) => { try { f.contentWindow.postMessage({ __vrt: 'diag?', id, timeout: timeout - 300 }, '*'); } catch (_) { /* noop */ } });
+      setTimeout(() => {
+        window.removeEventListener('message', on);
+        const parts = me.frames.map((f, k) => got.get(f) || `■ iframe ${k + 1}: 응답 없음 → 이 iframe 안에서는 툴킷(Tampermonkey)이 실행되지 않음`);
+        done([me.text, ...parts].join('\n'));
+      }, timeout);
+    });
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || d.__vrt !== 'diag?' || e.source !== window.parent || IS_TOP) return;
+    diagCollect(Math.max(300, d.timeout || 600)).then((text) => { try { window.parent.postMessage({ __vrt: 'diag', id: d.id, text }, '*'); } catch (_) { /* noop */ } });
   });
+  if (IS_TOP) GM_registerMenuCommand('🩺 영상 진단', () => diagCollect(1500).then((t) => alert(`영상 진단\n\n${t}\n\n이 화면을 캡처해서 보내 주세요.`)));
   if (siteOff) return;
 
   // 스트림 주소(m3u8/mpd)를 다운로드 안내 때 찾을 수 있게 기록 버퍼만 늘려 둠 (감시 비용 없음)
