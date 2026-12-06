@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.3.1
+// @version      2.4.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -61,6 +61,25 @@
     GM_setValue('fps', list[(list.indexOf(CFG.fps) + 1) % list.length]); location.reload();
   });
   GM_registerMenuCommand('⌨️ 사용법 보기', () => alert(HELP));
+  // 안 뜨는 사이트 원인 찾기: 영상이 어디(이 페이지·iframe·Shadow DOM)에 있는지 보여줌
+  GM_registerMenuCommand(`🩺 영상 진단 (${window === window.top ? '이 페이지' : `iframe: ${HOST}`})`, () => {
+    const sz = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.width)}×${Math.round(r.height)}`; };
+    const shadowVids = [];
+    const walk = (root, d) => { if (d > 4) return; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { shadowVids.push(...el.shadowRoot.querySelectorAll('video')); walk(el.shadowRoot, d + 1); } };
+    try { walk(document, 0); } catch (_) { /* noop */ }
+    const vids = [...document.querySelectorAll('video')];
+    const frames = [...document.querySelectorAll('iframe')].filter((f) => { const r = f.getBoundingClientRect(); return r.width >= 200 && r.height >= 120; });
+    alert([
+      `영상 진단 — ${window === window.top ? '최상위 페이지' : 'iframe'} (${HOST})`,
+      `툴킷: ${siteOff ? '이 사이트에서 꺼져 있음 (메뉴에서 켜기)' : '켜짐'}`,
+      `영상: ${vids.length ? vids.map(sz).join(', ') : '없음'}`,
+      `Shadow DOM 속 영상: ${shadowVids.length ? shadowVids.map(sz).join(', ') : '없음'}`,
+      `큰 iframe: ${frames.length ? frames.map((f) => { let host = '(주소 없음)'; try { host = new URL(f.src, location.href).hostname || f.src.slice(0, 20); } catch (_) { /* noop */ } return `${host} ${sz(f)}`; }).join(', ') : '없음'}`,
+      '',
+      'iframe에 영상이 있으면 이 메뉴가 iframe 항목으로 한 번 더 보입니다.',
+      'iframe 항목이 아예 없으면 그 iframe에서는 Tampermonkey가 실행되지 않는 것입니다 (about:blank·blob 플레이어 등).',
+    ].join('\n'));
+  });
   if (siteOff) return;
 
   // 스트림 주소(m3u8/mpd)를 다운로드 안내 때 찾을 수 있게 기록 버퍼만 늘려 둠 (감시 비용 없음)
@@ -515,28 +534,105 @@
 
   /* ───────── 입력 ───────── */
   const VIDEOS = document.getElementsByTagName('video'); // 살아있는 목록: 길이 확인 비용 ≈ 0
-  let lastMove = -Infinity, px = -1, py = -1;
+  const FRAMES = document.getElementsByTagName('iframe');
+  const IN_FRAME = window !== window.parent;
+  let lastMove = -Infinity, px = -1, py = -1, lastShadow = null;
   const pointerOver = (v) => { const r = v.getBoundingClientRect(); return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom; };
-  document.addEventListener('pointermove', (e) => {
-    if (!VIDEOS.length) return; // 영상 없는 페이지는 즉시 종료
-    px = e.clientX; py = e.clientY;
-    const now = performance.now();
-    if (now - lastMove < 100) return;
-    lastMove = now;
-    if (hostEl && e.composedPath().includes(hostEl)) { wake(); return; }
-    let v = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.tagName === 'VIDEO');
-    if (!v) { // pointer-events:none 영상 대비
-      v = [...VIDEOS].find((x) => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+  // Shadow DOM 안에 숨은 영상 (웹 컴포넌트 플레이어)
+  function deepVideo(els, x, y, d = 0) {
+    if (d > 3) return null;
+    for (const el of els) {
+      if (!el.shadowRoot) continue;
+      const inner = el.shadowRoot.elementsFromPoint(x, y);
+      const v = inner.find((n) => n.tagName === 'VIDEO') || deepVideo(inner.filter((n) => n !== el), x, y, d + 1);
+      if (v) return v;
     }
-    if (v && isMainVideo(v)) { setActive(v); wake(); }
+    return null;
+  }
+  // 영상이 iframe 안에 있고 위를 투명 레이어(광고·클릭 가로채기)가 덮어 마우스 신호가 iframe까지 안 가는 사이트 대비:
+  // 바깥 페이지가 마우스 위치를 iframe 속 툴킷에 전달 (영상이 있다고 답한 iframe에만 단축키도 전달)
+  let lastFrame = null, lastFrameAt = -Infinity;
+  const frameHasVideo = new WeakSet();
+  function frameAt(els) {
+    for (const el of els) {
+      if (el.tagName !== 'IFRAME') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= 280 && r.height >= 160) return { f: el, r };
+    }
+    return null;
+  }
+  function handlePoint(x, y, path) {
+    px = x; py = y;
+    const now = performance.now();
+    if (now - lastMove < 100) return false;
+    lastMove = now;
+    if (hostEl && path?.includes(hostEl)) { wake(); return true; }
+    const els = document.elementsFromPoint(x, y);
+    let v = els.find((el) => el.tagName === 'VIDEO') || deepVideo(els, x, y);
+    if (!v && VIDEOS.length) { // pointer-events:none 영상 대비
+      v = [...VIDEOS].find((n) => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+    }
+    if (v && isMainVideo(v)) { if (!v.isConnected || !document.contains(v)) lastShadow = v; setActive(v); wake(); return true; }
+    const fr = FRAMES.length && frameAt(els);
+    if (fr) {
+      lastFrame = fr.f; lastFrameAt = now;
+      try { fr.f.contentWindow.postMessage({ __vrt: 'ptr', x: x - fr.r.left - fr.f.clientLeft, y: y - fr.r.top - fr.f.clientTop }, '*'); } catch (_) { /* noop */ }
+    }
+    return false;
+  }
+  let realMoveAt = -Infinity;
+  document.addEventListener('pointermove', (e) => {
+    if (!VIDEOS.length && !FRAMES.length && !lastShadow && !hasShadowHosts()) return; // 영상 없는 페이지는 즉시 종료
+    realMoveAt = performance.now();
+    handlePoint(e.clientX, e.clientY, e.composedPath());
   }, { capture: true, passive: true });
+  // Shadow DOM 플레이어가 있는 페이지인지 (5초마다 한 번만 가볍게 확인)
+  let shadowCheckAt = -Infinity, shadowHosts = false;
+  function hasShadowHosts() {
+    const now = performance.now();
+    if (now - shadowCheckAt < 5000) return shadowHosts;
+    shadowCheckAt = now;
+    shadowHosts = false;
+    for (const el of document.querySelectorAll('body *')) if (el.shadowRoot?.querySelector('video')) { shadowHosts = true; break; }
+    return shadowHosts;
+  }
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (!d || typeof d !== 'object' || !d.__vrt) return;
+    if (d.__vrt === 'has') { // 자식 iframe: "여기 영상 있음"
+      for (const f of FRAMES) if (f.contentWindow === e.source) { frameHasVideo.add(f); break; }
+      if (IN_FRAME) { try { window.parent.postMessage({ __vrt: 'has' }, '*'); } catch (_) { /* noop */ } } // iframe 속 iframe이면 위로도 알림
+      return;
+    }
+    if (!IN_FRAME || e.source !== window.parent) return; // 바깥 페이지가 보낸 것만
+    if (d.__vrt === 'ptr' && typeof d.x === 'number' && typeof d.y === 'number') {
+      if (performance.now() - realMoveAt < 400) return; // 진짜 마우스 신호가 오고 있으면 그걸로 충분
+      if (handlePoint(d.x, d.y, null)) { try { window.parent.postMessage({ __vrt: 'has' }, '*'); } catch (_) { /* noop */ } }
+    } else if (d.__vrt === 'key' && typeof d.code === 'string') { if (!runKey(d.code, !!d.alt)) forwardKey(d.code, !!d.alt); }
+  });
 
   function target() {
     if (active?.isConnected && performance.now() - lastPointerIn < 15000) return active;
-    const vids = [...VIDEOS].filter((v) => { const r = v.getBoundingClientRect(); return isMainVideo(v) && r.bottom > 0 && r.top < innerHeight; });
+    const vids = [...VIDEOS, ...(lastShadow?.isConnected ? [lastShadow] : [])].filter((v) => { const r = v.getBoundingClientRect(); return isMainVideo(v) && r.bottom > 0 && r.top < innerHeight; });
     const v = vids.find((x) => !x.paused) || vids.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
     if (v) setActive(v);
     return v || null;
+  }
+  function forwardKey(code, alt) {
+    if (!(lastFrame?.isConnected && frameHasVideo.has(lastFrame) && performance.now() - lastFrameAt < 15000)) return false;
+    try { lastFrame.contentWindow.postMessage({ __vrt: 'key', code, alt }, '*'); } catch (_) { return false; }
+    return true;
+  }
+  const KEYS_PLAIN = ['BracketLeft', 'BracketRight', 'Backslash', ...(IS_YT ? [] : ['Comma', 'Period'])];
+  const KEYS_ALT = ['KeyS', 'KeyA', 'KeyB', 'KeyL'];
+  function runKey(code, alt) {
+    if (!(alt ? KEYS_ALT : KEYS_PLAIN).includes(code)) return false;
+    const v = target();
+    if (!v) return false;
+    wake();
+    if (!alt) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), Backslash: () => setSpeed(v, 1), Comma: () => step(v, -1), Period: () => step(v, 1) })[code]();
+    else ({ KeyS: () => snapshot(v), KeyA: () => setA(v), KeyB: () => setB(v), KeyL: () => clearLoop(v) })[code]();
+    return true;
   }
 
   window.addEventListener('keydown', (e) => {
@@ -546,20 +642,17 @@
       if (ui?.editing && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); ui.editDone(e.key === 'Enter'); }
       return;
     }
-    if (!VIDEOS.length || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || e.ctrlKey || e.metaKey) return;
+    if ((!VIDEOS.length && !FRAMES.length && !lastShadow) || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || e.ctrlKey || e.metaKey) return;
     const plain = !e.altKey && !e.shiftKey;
     const alt = e.altKey && !e.shiftKey;
     // 탐색바를 붙인 사이트(인스타 등)는 영상 위에 마우스가 있을 때 Space = 재생/일시정지 (원래는 페이지가 넘어감)
     if (plain && e.code === 'Space' && active && ui?.scrub.classList.contains('show') && pointerOver(active)) {
       e.preventDefault(); e.stopImmediatePropagation(); togglePlay(active); wake(); return;
     }
-    const keys = plain ? ['BracketLeft', 'BracketRight', 'Backslash', ...(IS_YT ? [] : ['Comma', 'Period'])]
-      : alt ? ['KeyS', 'KeyA', 'KeyB', 'KeyL'] : [];
-    if (!keys.includes(e.code)) return;
-    const v = target();
-    if (!v) return;
-    e.preventDefault(); e.stopImmediatePropagation(); wake();
-    if (plain) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), Backslash: () => setSpeed(v, 1), Comma: () => step(v, -1), Period: () => step(v, 1) })[e.code]();
-    else ({ KeyS: () => snapshot(v), KeyA: () => setA(v), KeyB: () => setB(v), KeyL: () => clearLoop(v) })[e.code]();
+    if (!plain && !alt) return;
+    if (!(alt ? KEYS_ALT : KEYS_PLAIN).includes(e.code)) return;
+    if (runKey(e.code, alt)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    // 이 페이지엔 영상이 없고, 방금 마우스가 올라가 있던 iframe에 영상이 있으면 그쪽으로 전달 (포커스가 바깥에 있을 때)
+    if (forwardKey(e.code, alt)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 })();

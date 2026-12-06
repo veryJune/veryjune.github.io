@@ -4,7 +4,7 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 
 | 스크립트 | 상황 | 묶은 기능 | 설치 |
 |---|---|---|---|
-| 영상 레퍼런스 툴킷 | 영상 볼 때 (모든 사이트, 넷플릭스 제외) | 미니 툴바(배속 숫자+📌, 📌로 고정+전체 기능, 사이트 버튼과 겹치면 자동으로 아래로), 배속(휠·직접 입력·길게 누르기), 프레임 이동, A-B 반복, 원본 프레임 PNG, 프레임 팔레트, 다운로드 안내(yt-dlp/ffmpeg 명령), 릴스·틱톡 탐색바+재생 버튼 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/video-toolkit.user.js) |
+| 영상 레퍼런스 툴킷 | 영상 볼 때 (모든 사이트, 넷플릭스 제외) | 미니 툴바(배속 숫자+📌, 📌로 고정+전체 기능, 사이트 버튼과 겹치면 자동으로 아래로), 배속(휠·직접 입력·길게 누르기), 프레임 이동, A-B 반복, 원본 프레임 PNG, 프레임 팔레트, 다운로드 안내(yt-dlp/ffmpeg 명령), 릴스·틱톡 탐색바+재생 버튼, iframe·Shadow DOM 플레이어(투명 레이어로 덮인 것 포함) 지원. 안 뜨면 Tampermonkey 메뉴 **🩺 영상 진단** | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/video-toolkit.user.js) |
 | 페이지 에셋 인스펙터 | 이미지·디자인 수집 (모든 사이트) | **Alt 호버 = 최대 해상도 미리보기, Alt+클릭 = 라이트박스**, 오른쪽 위 플로팅 아이콘, 페이지 미디어 일괄 수집(크기 슬라이더 필터)·원본 화질 저장, 우클릭 해제(사이트별), 스포이드, 페이지 팔레트·CSS 색 변수, 글꼴 검사, 사용 폰트 목록 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/asset-inspector.user.js) |
 | 쇼핑 실단가 계산기 | 쇼핑몰 | 상품명 수량 해석(500g×3개, 1L 24펫, 2+1, 100매×10팩…) → 100g·100ml·개당 배지, 목록 최저~5위 표시, 쿠폰·적립액 제외, 사이트 표기 단가와 교차 검증(⚠), 배지 클릭=계산 근거 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/unit-price.user.js) |
 | 네이버 블로그 리더 | 네이버 블로그 | iframe 벗기기, 본문만 보기, 텍스트·이미지 링크 복사, 이미지 전체 저장, 복사 제한 해제 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/naver-blog-reader.user.js) |
