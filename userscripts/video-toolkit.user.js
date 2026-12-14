@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.7.1
+// @version      2.7.2
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -295,12 +295,12 @@
     catch (_) { root.append(h('style', { text: CSS })); }
 
     ui = {};
-    ui.spd = h('button', { class: 'spd', title: '클릭: 직접 입력 · 휠: ±0.05 · 우클릭: 1.0x' }, '1.00x');
+    ui.spd = h('button', { class: 'spd' }, '1.00x');
     ui.spd.addEventListener('click', (e) => { e.stopPropagation(); editSpeed(); });
     ui.spd.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); toggleNormal(active); });
     ui.spd.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const n = notches(e); if (n) speed(active, n * CFG.wheelStep, true); }, { passive: false });
     // 휠 단위 입력칸 (📌 고정 시): 위에서 휠 = ±0.05, 클릭하면 직접 입력
-    ui.step = h('input', { class: 'stepin', value: CFG.wheelStep.toFixed(2), inputmode: 'decimal' });
+    ui.step = h('input', { class: 'stepin', value: CFG.wheelStep.toFixed(2), inputmode: 'decimal', title: '휠 한 칸당 배속 변화량\n위에서 휠: ±0.05 · 클릭해 직접 입력 (0.01~1)' });
     ui.step.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const n = notches(e); if (n) setWheelStep(clamp(Math.round((CFG.wheelStep + n * 0.05) / 0.05) * 0.05, 0.05, 1), true); }, { passive: false });
     ui.step.addEventListener('focus', () => ui.step.select());
     ui.step.addEventListener('blur', () => setWheelStep(parseFloat(ui.step.value.replace(',', '.'))));
@@ -321,7 +321,7 @@
     ui.bar = h('div', { class: 'bar' },
       h('div', { class: 'main' },
         h('div', { class: 'g c1' }, minus, ui.spd, plus),
-        h('div', { class: 'g c2 step px' }, icon('mouse'), ui.step),
+        h('div', { class: 'g c2 step px', title: '휠 한 칸당 배속 변화량' }, icon('mouse'), ui.step),
         h('div', { class: 'g c3' }, cam, ui.pin)),
       ui.full);
 
