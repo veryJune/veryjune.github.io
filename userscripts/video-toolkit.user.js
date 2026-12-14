@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.6.0
+// @version      2.7.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -31,6 +31,7 @@
     fps: GM_getValue('fps', 30),
     pinned: GM_getValue('pinned', false),
     wheelSpeed: GM_getValue('wheelSpeed', false),
+    wheelStep: GM_getValue('wheelStep', 0.05), // 휠 한 칸당 배속 변화량 (📌 고정 시 툴바에서 조절)
   };
   const barPosAll = GM_getValue('barPos', {}); // 사이트별 툴바 위치 [가로 0~1, 세로 0~1]
   const disabledHosts = GM_getValue('disabledHosts', []);
@@ -39,15 +40,16 @@
   const HELP = `영상 레퍼런스 툴킷 (영상 위에 마우스를 올린 상태)
 
 툴바
-  배속 숫자   클릭해서 직접 입력 · 휠로 0.05 단위 · 우클릭 1.0x
+  배속 숫자   클릭해서 직접 입력 · 휠로 ± 휠 단위 · 우클릭 1.0x ↔ 이전 배속
+  휠 단위     📌 고정 시 마우스 아이콘 옆 칸 (위에서 휠 ±0.05, 클릭해 입력)
   툴바 이동   툴바를 끌어서 원하는 자리에 (사이트별 기억, 메뉴에서 초기화)
-  영상 위 휠  메뉴에서 켜면 영상 위 아무 데서나 휠 = 배속 ±0.1
+  영상 위 휠  메뉴에서 켜면 영상 위 아무 데서나 휠 = 배속 ± 휠 단위
   📌          툴바 고정 + 전체 기능 (−/+ 길게 누르기, 캡처, 프레임, 반복…)
   ▶ / ❚❚     탐색바 왼쪽 재생·일시정지 (인스타·틱톡 등)
   Space      위 사이트에서 영상 위에 마우스가 있을 때 재생·일시정지
 
 단축키
-  [  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x )
+  [  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x ↔ 이전 배속 )
   ,  /  .     1프레임 뒤 / 앞 (유튜브는 자체 기능)
   Alt+S      현재 프레임 원본 해상도 PNG
   Alt+A / B  반복 구간 시작 / 끝,  Alt+L 반복 해제
@@ -143,6 +145,7 @@
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.8-1.1 1.6v.5M12 17h.01',
     more: 'M6 12h.01M12 12h.01M18 12h.01',
+    mouse: 'M12 3a5.5 5.5 0 0 0-5.5 5.5v7a5.5 5.5 0 0 0 11 0v-7A5.5 5.5 0 0 0 12 3zM12 7v3',
     play: 'M8 5.5l11 6.5-11 6.5z',
     pause: 'M8.5 5.5v13M15.5 5.5v13',
   };
@@ -181,16 +184,28 @@
   .bar.moved{translate:var(--tx) var(--ty)} .bar.drag{cursor:grabbing;transition:none} .bar:not(.drag) .main{cursor:grab}
   .bar:hover,.pinned .bar{background:rgba(16,16,18,.74);box-shadow:0 8px 28px rgba(0,0,0,.35)}
   .idle .bar,.idle .scrub{opacity:0;transform:translateY(-3px);pointer-events:none}
-  .main{display:flex;align-items:center;gap:1px}
+  .main,.g{display:flex;align-items:center;gap:1px}
   .main .px{display:none} .pinned .main .px{display:inline-flex}
-  .full{display:none;align-items:center;gap:1px;flex-wrap:wrap;justify-content:flex-end}
-  /* 고정하면 첫 줄에 −/+/캡처가 붙고, 둘째 줄에 나머지 */
-  .pinned .full{display:flex;margin-top:2px;padding-top:3px;border-top:1px solid rgba(255,255,255,.1)}
+  .full,.rule{display:none}
+  /* 고정: 3열 그리드로 두 줄의 열을 맞춤
+     [ − 1.00x + ]   [ 🖱 휠 단위 ]   [ 캡처 📌 ]
+     [ ◀  ▶ ]        [ A  B  반복 ]   [ 팔레트 다운로드 ? ] */
+  .pinned .bar{display:grid;grid-template-columns:auto auto auto;align-items:center;padding:4px}
+  .pinned .main,.pinned .full{display:contents}
+  .pinned .g{padding:0 6px} .pinned .c1{justify-self:start;padding-left:0} .pinned .c2{justify-self:center} .pinned .c3{justify-self:end;padding-right:0}
+  .pinned .rule{display:block;grid-column:1/-1;height:1px;margin:3px 2px;background:rgba(255,255,255,.1)}
+  /* 좁은 영상에선 한 줄 + 줄바꿈 */
+  .pinned.narrow .bar{display:flex;padding:3px} .pinned.narrow .main{display:flex} .pinned.narrow .rule{display:none}
+  .pinned.narrow .full{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1px;margin-top:2px;padding-top:3px;border-top:1px solid rgba(255,255,255,.1)}
+  .pinned.narrow .g{padding:0}
+  .step{gap:3px;padding-left:2px} .step svg{width:15px;height:15px;opacity:.7}
+  .stepin{all:unset;box-sizing:border-box;width:40px;height:22px;padding:0 3px;border-radius:6px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);
+    color:inherit;text-align:center;font:600 11.5px ui-monospace,Consolas,monospace;cursor:ns-resize;transition:background .15s}
+  .stepin:hover{background:rgba(255,255,255,.16)} .stepin:focus{background:#fff;color:#111;cursor:text}
   button{all:unset;cursor:pointer;height:26px;min-width:26px;padding:0 5px;box-sizing:border-box;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;color:inherit;opacity:.88}
   button:hover{background:rgba(255,255,255,.14);opacity:1}
   button.on{background:#0a84ff;opacity:1}
   svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-  .sep{width:1px;height:15px;background:rgba(255,255,255,.18);margin:0 3px}
   .spd{min-width:46px;padding:0 4px;font-variant-numeric:tabular-nums;font-weight:600;cursor:ns-resize}
   .spdin{all:unset;box-sizing:border-box;width:46px;height:24px;padding:0 4px;border-radius:7px;background:#fff;color:#111;text-align:center;font:600 12px ui-monospace,Consolas,monospace}
   .ab{font-weight:700;font-size:11.5px}
@@ -267,8 +282,13 @@
     ui = {};
     ui.spd = h('button', { class: 'spd', title: '클릭: 직접 입력 · 휠: ±0.05 · 우클릭: 1.0x' }, '1.00x');
     ui.spd.addEventListener('click', (e) => { e.stopPropagation(); editSpeed(); });
-    ui.spd.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); setSpeed(active, 1); });
-    ui.spd.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); speed(active, e.deltaY < 0 ? 0.05 : -0.05, true); }, { passive: false });
+    ui.spd.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); toggleNormal(active); });
+    ui.spd.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const n = notches(e); if (n) speed(active, n * CFG.wheelStep, true); }, { passive: false });
+    // 휠 단위 입력칸 (📌 고정 시): 위에서 휠 = ±0.05, 클릭하면 직접 입력
+    ui.step = h('input', { class: 'stepin', value: CFG.wheelStep.toFixed(2), inputmode: 'decimal', title: '휠 한 칸당 배속 변화량\n위에서 휠: ±0.05 · 클릭해 직접 입력 (0.01~1)' });
+    ui.step.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const n = notches(e); if (n) setWheelStep(clamp(Math.round((CFG.wheelStep + n * 0.05) / 0.05) * 0.05, 0.05, 1), true); }, { passive: false });
+    ui.step.addEventListener('focus', () => ui.step.select());
+    ui.step.addEventListener('blur', () => setWheelStep(parseFloat(ui.step.value.replace(',', '.'))));
     ui.A = btn('A', '반복 시작점 (Alt+A)', () => setA(active), 'ab');
     ui.B = btn('B', '반복 끝점 (Alt+B)', () => setB(active), 'ab');
     ui.pin = btn('pin', '툴바 고정 + 전체 기능', togglePin);
@@ -276,15 +296,18 @@
     const cam = btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active));
     [minus, plus, cam].forEach((b) => b.classList.add('px'));
     ui.full = h('div', { class: 'full' },
-      btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1)),
-      h('span', { class: 'sep' }),
-      ui.A, ui.B, btn('loop', '반복 해제 (Alt+L)', () => clearLoop(active)),
-      h('span', { class: 'sep' }),
-      btn('palette', '이 프레임 컬러 팔레트', () => togglePop('palette')),
-      btn('download', '다운로드', () => togglePop('download')),
-      btn('help', '사용법', () => togglePop('help')));
+      h('div', { class: 'rule' }),
+      h('div', { class: 'g c1' }, btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1))),
+      h('div', { class: 'g c2' }, ui.A, ui.B, btn('loop', '반복 해제 (Alt+L)', () => clearLoop(active))),
+      h('div', { class: 'g c3' },
+        btn('palette', '이 프레임 컬러 팔레트', () => togglePop('palette')),
+        btn('download', '다운로드', () => togglePop('download')),
+        btn('help', '사용법', () => togglePop('help'))));
     ui.bar = h('div', { class: 'bar' },
-      h('div', { class: 'main' }, minus, ui.spd, plus, cam, ui.pin),
+      h('div', { class: 'main' },
+        h('div', { class: 'g c1' }, minus, ui.spd, plus),
+        h('div', { class: 'g c2 step px', title: '휠 한 칸당 배속 변화량' }, icon('mouse'), ui.step),
+        h('div', { class: 'g c3' }, cam, ui.pin)),
       ui.full);
 
     ui.status = h('div', { class: 'status' });
@@ -308,7 +331,7 @@
     // 툴바 끌어서 옮기기 (5px 넘게 움직여야 이동으로 봄 → 그냥 클릭은 그대로 동작)
     let drag = null, dragEnd = -Infinity;
     ui.bar.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || ui.editing || e.composedPath()[0]?.classList?.contains('spdin')) return;
+      if (e.button !== 0 || ui.editing || e.composedPath()[0]?.tagName === 'INPUT') return;
       const wr = ui.wrap.getBoundingClientRect(), br = ui.bar.getBoundingClientRect();
       drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, l0: br.left - wr.left, t0: br.top - wr.top, on: false };
       window.addEventListener('pointermove', dragMove, true);
@@ -467,6 +490,7 @@
     if (r.width < 80 || r.bottom < 0 || r.top > innerHeight) { ui.wrap.style.display = 'none'; return; }
     ui.wrap.style.display = '';
     Object.assign(ui.wrap.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    ui.wrap.classList.toggle('narrow', r.width < 340);
     // 고정 모드라도 마우스가 오래 떠나 있으면 툴바만 살짝 남김
     if (CFG.pinned && idle) ui.wrap.classList.remove('idle');
     const v = active, d = v.duration || 0;
@@ -515,6 +539,30 @@
     if (!quiet && !ui) toast(`${v.playbackRate.toFixed(2)}x`);
   }
   function speed(v, d, quiet) { if (v) setSpeed(v, v.playbackRate + d, quiet); }
+  // 1.0x ↔ 이전 배속 (우클릭·\\): 1.0x가 아니면 지금 배속을 기억하고 1.0x, 1.0x면 기억한 배속으로
+  function toggleNormal(v) {
+    if (!v) return;
+    const s = st(v);
+    if (Math.abs(v.playbackRate - 1) > 0.001) { s.prev = v.playbackRate; setSpeed(v, 1, true); toast(`1.00x · 한 번 더 → ${s.prev.toFixed(2)}x`); }
+    else if (s.prev) setSpeed(v, s.prev, true);
+  }
+  // 휠 한 번(마우스 휠 한 칸) = 1, 트랙패드처럼 잘게 오는 휠은 한 칸(100) 분량씩 쌓아서
+  let notchAcc = 0;
+  function notches(e) {
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (Math.abs(dy) >= 50) { notchAcc = 0; return -Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 120)); }
+    notchAcc += dy;
+    const n = Math.trunc(notchAcc / 100);
+    notchAcc -= n * 100;
+    return -n;
+  }
+  function setWheelStep(val, keepFocus) {
+    if (val > 0) {
+      CFG.wheelStep = clamp(Math.round(val * 100) / 100, 0.01, 1);
+      GM_setValue('wheelStep', CFG.wheelStep);
+    }
+    if (ui && (keepFocus || ui.step.getRootNode().activeElement !== ui.step)) ui.step.value = CFG.wheelStep.toFixed(2);
+  }
   function togglePlay(v) { if (!v) return; v.paused ? v.play().catch(() => {}) : v.pause(); }
   function step(v, dir) { if (!v) return; v.pause(); v.currentTime = clamp(v.currentTime + dir / CFG.fps, 0, v.duration || 1e9); }
 
@@ -731,14 +779,11 @@
     else if (d.__vrt === 'wheel' && typeof d.dy === 'number' && CFG.wheelSpeed) { const v = target(); if (v) wheelSpeed(v, d.dy); else if (lastFrame && frameHasVideo.has(lastFrame)) { try { lastFrame.contentWindow.postMessage({ __vrt: 'wheel', dy: d.dy }, '*'); } catch (_) { /* noop */ } } }
   });
 
-  // 옵션: 영상 위 아무 데서나 휠 = 배속 (한 칸 ±0.1, 부드러운 스크롤 휠은 0.05 단위로 쌓아서)
-  let wheelAcc = 0;
+  // 옵션: 영상 위 아무 데서나 휠 = 배속 (한 칸 ± 휠 단위, 부드러운 스크롤은 쌓아서)
   function wheelSpeed(v, dy) {
-    wheelAcc += dy;
-    const n = Math.trunc(wheelAcc / 50);
+    const n = notches({ deltaY: dy, deltaMode: 0 });
     if (!n) return;
-    wheelAcc -= n * 50;
-    setActive(v); speed(v, -n * 0.05, true); wake();
+    setActive(v); speed(v, n * CFG.wheelStep, true); wake();
   }
   if (CFG.wheelSpeed) window.addEventListener('wheel', (e) => {
     if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !e.deltaY) return; // Ctrl+휠 확대 등은 그대로
@@ -780,7 +825,7 @@
     const v = target();
     if (!v) return false;
     wake();
-    if (!alt) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), Backslash: () => setSpeed(v, 1), Comma: () => step(v, -1), Period: () => step(v, 1) })[code]();
+    if (!alt) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), Backslash: () => toggleNormal(v), Comma: () => step(v, -1), Period: () => step(v, 1) })[code]();
     else ({ KeyS: () => snapshot(v), KeyA: () => setA(v), KeyB: () => setB(v), KeyL: () => clearLoop(v) })[code]();
     return true;
   }
@@ -790,6 +835,7 @@
     if (hostEl && e.composedPath().includes(hostEl)) { // 배속 입력 중: 사이트 단축키 차단, 글자 입력은 그대로
       e.stopImmediatePropagation();
       if (ui?.editing && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); ui.editDone(e.key === 'Enter'); }
+      else if (t === ui?.step && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); if (e.key === 'Escape') ui.step.value = CFG.wheelStep.toFixed(2); ui.step.blur(); }
       return;
     }
     if ((!VIDEOS.length && !FRAMES.length && !lastShadow) || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || e.ctrlKey || e.metaKey) return;
