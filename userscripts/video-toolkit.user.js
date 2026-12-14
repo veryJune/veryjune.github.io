@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.7.0
+// @version      2.7.1
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -37,24 +37,32 @@
   const disabledHosts = GM_getValue('disabledHosts', []);
   const siteOff = disabledHosts.includes(HOST);
 
-  const HELP = `영상 레퍼런스 툴킷 (영상 위에 마우스를 올린 상태)
-
-툴바
-  배속 숫자   클릭해서 직접 입력 · 휠로 ± 휠 단위 · 우클릭 1.0x ↔ 이전 배속
-  휠 단위     📌 고정 시 마우스 아이콘 옆 칸 (위에서 휠 ±0.05, 클릭해 입력)
-  툴바 이동   툴바를 끌어서 원하는 자리에 (사이트별 기억, 메뉴에서 초기화)
-  영상 위 휠  메뉴에서 켜면 영상 위 아무 데서나 휠 = 배속 ± 휠 단위
-  📌          툴바 고정 + 전체 기능 (−/+ 길게 누르기, 캡처, 프레임, 반복…)
-  ▶ / ❚❚     탐색바 왼쪽 재생·일시정지 (인스타·틱톡 등)
-  Space      위 사이트에서 영상 위에 마우스가 있을 때 재생·일시정지
-
-단축키
-  [  /  ]     배속 -0.1 / +0.1   ( \\ 는 1.0x ↔ 이전 배속 )
-  ,  /  .     1프레임 뒤 / 앞 (유튜브는 자체 기능)
-  Alt+S      현재 프레임 원본 해상도 PNG
-  Alt+A / B  반복 구간 시작 / 끝,  Alt+L 반복 해제
-
-맥은 Alt 대신 Option.`;
+  // 사용법: [구역, [[조작, 결과], …]] — `…`는 키 모양으로 표시
+  const HELP_DATA = [
+    ['배속', [
+      ['`1.00x` 클릭', '직접 입력 (Enter · Esc)'],
+      ['`1.00x` 휠', '휠 단위만큼 ± (기본 0.05)'],
+      ['`1.00x` 우클릭', '1x ↔ 이전 배속'],
+      ['`[` `]`', '−0.1 / +0.1'],
+      ['`\\`', '1x ↔ 이전 배속'],
+      ['`−` `+` 길게', '계속 조절 · 📌 고정 시'],
+      ['`🖱 0.05`', '휠 단위 조절 · 📌 고정 시'],
+    ]],
+    ['프레임 · 반복 · 캡처', [
+      ['`,` `.`', '1프레임 뒤 / 앞 (유튜브 제외)'],
+      ['`Alt+A` `Alt+B`', '반복 시작 / 끝'],
+      ['`Alt+L`', '반복 해제'],
+      ['`Alt+S`', '현재 프레임 원본 PNG 저장'],
+    ]],
+    ['툴바', [
+      ['`📌`', '고정 + 전체 기능'],
+      ['툴바 끌기', '위치 이동 (사이트별 기억)'],
+      ['`Space`', '재생 / 정지 (탐색바 붙은 곳)'],
+      ['영상 위 휠', '배속 조절 (메뉴에서 켜기)'],
+    ]],
+  ];
+  const HELP_NOTE = '영상 위에 마우스를 올리고 사용 · 맥은 Alt = Option';
+  const HELP = `영상 레퍼런스 툴킷 사용법\n\n${HELP_DATA.map(([sec, rows]) => `■ ${sec}\n${rows.map(([k, d]) => `   ${k.replace(/`/g, '')}   →   ${d}`).join('\n')}`).join('\n\n')}\n\n${HELP_NOTE}`;
 
   /* ───────── 메뉴 ───────── */
   GM_registerMenuCommand(`${siteOff ? '⬜' : '✅'} 이 사이트에서 사용 (${HOST})`, () => {
@@ -227,6 +235,13 @@
   .pop h4{margin:0 0 8px;font-size:13px;font-weight:650}
   .pop p{margin:6px 0;color:#c7c7cc}
   .pop code{display:block;margin:4px 0;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,.08);font:11px/1.45 ui-monospace,Consolas,monospace;word-break:break-all;white-space:pre-wrap;color:#e5e5ea}
+  .hsec{margin:11px 0 5px;font-size:10.5px;font-weight:650;letter-spacing:.04em;color:#8e8e93} .pop h4 + .hsec{margin-top:4px}
+  .hk{display:grid;grid-template-columns:98px 1fr;gap:5px 10px;align-items:center}
+  .hkey{display:flex;align-items:center;gap:4px;white-space:nowrap;color:#aeaeb2;font-size:11px}
+  .hdesc{color:#e5e5ea;font-size:11.5px;line-height:1.4}
+  kbd{display:inline-block;min-width:12px;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.1);box-shadow:inset 0 -1px 0 rgba(255,255,255,.14);
+    color:#f5f5f7;text-align:center;font:600 11px/1.45 ui-monospace,Consolas,monospace}
+  .hnote{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);font-size:10.5px;color:#8e8e93}
   .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .row button{height:28px;padding:0 10px;background:rgba(255,255,255,.1)}
   .sw{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -285,7 +300,7 @@
     ui.spd.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); toggleNormal(active); });
     ui.spd.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const n = notches(e); if (n) speed(active, n * CFG.wheelStep, true); }, { passive: false });
     // 휠 단위 입력칸 (📌 고정 시): 위에서 휠 = ±0.05, 클릭하면 직접 입력
-    ui.step = h('input', { class: 'stepin', value: CFG.wheelStep.toFixed(2), inputmode: 'decimal', title: '휠 한 칸당 배속 변화량\n위에서 휠: ±0.05 · 클릭해 직접 입력 (0.01~1)' });
+    ui.step = h('input', { class: 'stepin', value: CFG.wheelStep.toFixed(2), inputmode: 'decimal' });
     ui.step.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const n = notches(e); if (n) setWheelStep(clamp(Math.round((CFG.wheelStep + n * 0.05) / 0.05) * 0.05, 0.05, 1), true); }, { passive: false });
     ui.step.addEventListener('focus', () => ui.step.select());
     ui.step.addEventListener('blur', () => setWheelStep(parseFloat(ui.step.value.replace(',', '.'))));
@@ -306,7 +321,7 @@
     ui.bar = h('div', { class: 'bar' },
       h('div', { class: 'main' },
         h('div', { class: 'g c1' }, minus, ui.spd, plus),
-        h('div', { class: 'g c2 step px', title: '휠 한 칸당 배속 변화량' }, icon('mouse'), ui.step),
+        h('div', { class: 'g c2 step px' }, icon('mouse'), ui.step),
         h('div', { class: 'g c3' }, cam, ui.pin)),
       ui.full);
 
@@ -656,7 +671,15 @@
     const v = active;
     if (!popKind || !v) return;
 
-    if (popKind === 'help') p.append(h('h4', { text: '사용법' }), h('code', { text: HELP }));
+    if (popKind === 'help') {
+      p.append(h('h4', { text: '사용법' }));
+      for (const [sec, rows] of HELP_DATA) {
+        p.append(h('div', { class: 'hsec', text: sec }), h('div', { class: 'hk' }, rows.flatMap(([k, d]) => [
+          h('div', { class: 'hkey' }, k.split(/`([^`]+)`/).map((t, n) => (n % 2 ? h('kbd', { text: t }) : t.trim() && h('span', { text: t.trim() })))),
+          h('div', { class: 'hdesc', text: d })])));
+      }
+      p.append(h('div', { class: 'hnote', text: HELP_NOTE }));
+    }
 
     if (popKind === 'palette') {
       p.append(h('h4', { text: `이 프레임 팔레트 · ${fmt(v.currentTime)}` }));
