@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         넷플릭스 플러스 (마우스 조작)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      1.7.0
-// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데 클릭 = 1배속 ↔ 이전 배속, 가운데 휠·잡고 돌리기 = 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞
+// @version      1.8.0
+// @description  넷플릭스를 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데 클릭 = 1배속 ↔ 이전 배속, 가운데 휠·잡고 돌리기 = 배속), 마우스 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 단축키 [ ] ↑ ↓ = 배속 ±0.1, \ · 숫자패드 0 = 1배속 ↔ 이전 배속
 // @author       veryJune
 // @match        https://www.netflix.com/*
 // @run-at       document-start
@@ -15,7 +15,7 @@
 (() => {
   'use strict';
 
-  const SEEK = 10, MENU_STEP = 0.25;
+  const SEEK = 10, MENU_STEP = 0.25, KEY_STEP = 0.1;
   const store = {
     get: (k, d) => { try { const v = localStorage.getItem(`nfplus.${k}`); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
     set: (k, v) => { try { localStorage.setItem(`nfplus.${k}`, JSON.stringify(v)); } catch (_) { /* noop */ } },
@@ -64,6 +64,12 @@
     store.set('rate', wantRate);
     if (v) v.playbackRate = wantRate;
     if (!quiet) osd(`${wantRate.toFixed(2)}×`, 'speed');
+  }
+  // 1배속 ↔ 이전 배속: 1배속이 아니면 지금 배속을 기억하고 1배속, 1배속이면 기억한 배속으로
+  function toggleNormal() {
+    const cur = video()?.playbackRate || wantRate;
+    if (Math.abs(cur - 1) > 0.001) { store.set('prevRate', cur); setRate(1); }
+    else setRate(store.get('prevRate', 1.5));
   }
   const clickUia = (...names) => { for (const n of names) { const b = document.querySelector(`[data-uia="${n}"]`); if (b) { b.click(); return true; } } return false; };
   // 오프닝·요약 건너뛰기 버튼 (넷플릭스가 띄워 줄 때만 있음)
@@ -178,6 +184,23 @@
     sideSeek(back ? -1 : 1);
   }, true);
 
+  /* ───────── 단축키: [ ] ↑ ↓ = 배속 ±0.1, \ · 숫자패드 0 = 1배속 ↔ 이전 배속 ─────────
+     (넷플릭스 기본 ↑/↓ 음량 조절 대신 배속. 숫자패드 0은 NumLock이 꺼져 있어도 동작) */
+  const RATE_KEYS = {
+    BracketLeft: () => setRate(wantRate - KEY_STEP), BracketRight: () => setRate(wantRate + KEY_STEP),
+    ArrowDown: () => setRate(wantRate - KEY_STEP), ArrowUp: () => setRate(wantRate + KEY_STEP),
+    Backslash: toggleNormal, Numpad0: toggleNormal,
+  };
+  const rateKey = (e) => !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && RATE_KEYS[e.code] && video() && !typing(e);
+  window.addEventListener('keydown', (e) => {
+    if (!rateKey(e)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); // 넷플릭스 음량 조절 등으로 새지 않게
+    if (e.repeat && (e.code === 'Backslash' || e.code === 'Numpad0')) return; // 누르고 있어도 한 번만 전환
+    RATE_KEYS[e.code]();
+    setTimeout(refreshRing, 60);
+  }, true);
+  window.addEventListener('keyup', (e) => { if (rateKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
   /* ───────── 화면 더블클릭: 왼쪽 30% = −10초, 오른쪽 30% = +10초, 가운데 = 1배속 / 한 번 클릭 = 재생·정지 ───────── */
   const zone = (x, v) => { const r = v.getBoundingClientRect(), f = (x - r.left) / r.width; return f < 0.3 ? -1 : f > 0.7 ? 1 : 0; };
   // 진짜 조작 버튼(재생바·볼륨 등 작은 것)만 양보. 화면 전체를 덮는 넷플릭스 투명 레이어는 버튼으로 보지 않음
@@ -268,9 +291,7 @@
     hub.addEventListener('click', (e) => {
       e.stopPropagation();
       if (jog || performance.now() - jogEnd < 300) return; // 방금 돌렸으면 무시
-      const cur = video()?.playbackRate || wantRate;
-      if (Math.abs(cur - 1) > 0.001) { store.set('prevRate', cur); setRate(1); }
-      else setRate(store.get('prevRate', 1.5));
+      toggleNormal();
       hub.animate?.([{ transform: 'scale(.92)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
       setTimeout(refreshRing, 60);
     });
