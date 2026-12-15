@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.7.2
+// @version      2.8.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -44,7 +44,8 @@
       ['`1.00x` 휠', '휠 단위만큼 ± (기본 0.05)'],
       ['`1.00x` 우클릭', '1x ↔ 이전 배속'],
       ['`[` `]`', '−0.1 / +0.1'],
-      ['`\\`', '1x ↔ 이전 배속'],
+      ['`↓` `↑`', '−0.1 / +0.1 · 영상 위에서'],
+      ['`\\` `Num 0`', '1x ↔ 이전 배속'],
       ['`−` `+` 길게', '계속 조절 · 📌 고정 시'],
       ['`🖱 0.05`', '휠 단위 조절 · 📌 고정 시'],
     ]],
@@ -838,17 +839,21 @@
   }
   function forwardKey(code, alt) {
     if (!(lastFrame?.isConnected && frameHasVideo.has(lastFrame) && performance.now() - lastFrameAt < 15000)) return false;
+    if (ARROWS.includes(code)) { const r = lastFrame.getBoundingClientRect(); if (!(px >= r.left && px <= r.right && py >= r.top && py <= r.bottom)) return false; } // 화살표는 마우스가 그 영상 위에 있을 때만
     try { lastFrame.contentWindow.postMessage({ __vrt: 'key', code, alt }, '*'); } catch (_) { return false; }
     return true;
   }
-  const KEYS_PLAIN = ['BracketLeft', 'BracketRight', 'Backslash', ...(IS_YT ? [] : ['Comma', 'Period'])];
+  // ↑/↓는 페이지 스크롤·사이트 음량 키이기도 해서 마우스가 영상 위에 있을 때(또는 영상 전체 화면)만 배속으로 씀
+  const ARROWS = ['ArrowUp', 'ArrowDown'];
+  const KEYS_PLAIN = ['BracketLeft', 'BracketRight', 'Backslash', 'Numpad0', ...ARROWS, ...(IS_YT ? [] : ['Comma', 'Period'])];
   const KEYS_ALT = ['KeyS', 'KeyA', 'KeyB', 'KeyL'];
   function runKey(code, alt) {
     if (!(alt ? KEYS_ALT : KEYS_PLAIN).includes(code)) return false;
     const v = target();
     if (!v) return false;
+    if (ARROWS.includes(code) && !(pointerOver(v) || (document.fullscreenElement && (document.fullscreenElement === v || document.fullscreenElement.contains(v))))) return false;
     wake();
-    if (!alt) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), Backslash: () => toggleNormal(v), Comma: () => step(v, -1), Period: () => step(v, 1) })[code]();
+    if (!alt) ({ BracketLeft: () => speed(v, -0.1), BracketRight: () => speed(v, 0.1), ArrowDown: () => speed(v, -0.1), ArrowUp: () => speed(v, 0.1), Backslash: () => toggleNormal(v), Numpad0: () => toggleNormal(v), Comma: () => step(v, -1), Period: () => step(v, 1) })[code]();
     else ({ KeyS: () => snapshot(v), KeyA: () => setA(v), KeyB: () => setB(v), KeyL: () => clearLoop(v) })[code]();
     return true;
   }
@@ -870,6 +875,7 @@
     }
     if (!plain && !alt) return;
     if (!(alt ? KEYS_ALT : KEYS_PLAIN).includes(e.code)) return;
+    if (e.repeat && (e.code === 'Backslash' || e.code === 'Numpad0') && target()) { e.preventDefault(); e.stopImmediatePropagation(); return; } // 누르고 있어도 한 번만 전환
     if (runKey(e.code, alt)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     // 이 페이지엔 영상이 없고, 방금 마우스가 올라가 있던 iframe에 영상이 있으면 그쪽으로 전달 (포커스가 바깥에 있을 때)
     if (forwardKey(e.code, alt)) { e.preventDefault(); e.stopImmediatePropagation(); }
