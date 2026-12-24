@@ -1,6 +1,6 @@
 # Userscripts
 
-Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼개지 않고 **쓰는 상황별로 6개**로 묶었습니다. 설치 링크를 크롬에서 열면 Tampermonkey 설치 화면이 뜹니다. 이 저장소의 main 브랜치에 수정본을 올리고 `@version`을 올리면 모든 PC에 자동 업데이트됩니다.
+Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼개지 않고 **쓰는 상황별로 7개**로 묶었습니다. 설치 링크를 크롬에서 열면 Tampermonkey 설치 화면이 뜹니다. 이 저장소의 main 브랜치에 수정본을 올리고 `@version`을 올리면 모든 PC에 자동 업데이트됩니다.
 
 | 스크립트 | 상황 | 묶은 기능 | 설치 |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Tampermonkey용 스크립트 모음입니다. 사소한 기능을 하나씩 쪼�
 | 네이버 블로그 리더 | 네이버 블로그 | iframe 벗기기, 본문만 보기, 텍스트·이미지 링크 복사, 이미지 전체 저장, 복사 제한 해제 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/naver-blog-reader.user.js) |
 | 텍스트 렌즈 | 글 쓸 때 (모든 사이트) | 선택 후 `Alt+W` → 미니 창: 글자 수·바이트·읽기/나레이션 시간, 자주 틀리는 표현·띄어쓰기·번역투·긴 문장·광고 위험 표현 즉시 검사, 바른 API 정밀 맞춤법, 모두 적용·복사·입력칸에 바꿔 넣기 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/text-lens.user.js) |
 | 넷플릭스 플러스 | 넷플릭스 볼 때 | 마우스만으로: 우클릭 = 원형 메뉴(재생·다음 화/오프닝 넘기기·±10초·배속·전체 화면, 가운데 클릭 = 1× ↔ 이전 배속, 가운데 휠·잡고 돌리기 = 배속), 옆 버튼 = 10초 뒤/앞, 화면 좌·우 더블클릭 = 10초 뒤/앞, 단축키 `[` `]` `↑` `↓` = 배속 ±0.1, `\` · 숫자패드 `0` = 1× ↔ 이전 배속. 이동은 넷플릭스 자체 기능으로 해서 오류 없음 | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/netflix-plus.user.js) |
+| 온라인 강의 연속 재생 | KOHI·지방자치인재개발원 강의 볼 때 | 음소거 + 지정 배속 재생, 끝나면 다음 페이지·차시로 이동(이때 "사이트에서 나가시겠습니까?" 창 방지), 상태 표시 패널(끌어서 이동). 영상 없는 페이지(퀴즈 등)는 직접 진행. 안 되면 패널의 **진단** | [install](https://raw.githubusercontent.com/veryJune/veryjune.github.io/main/userscripts/edu-autoplay.user.js) |
 
 ## 처음 한 번
 1. `chrome://extensions` → Tampermonkey **세부정보** → **사용자 스크립트 허용** 켜기 (Chrome 138+)
