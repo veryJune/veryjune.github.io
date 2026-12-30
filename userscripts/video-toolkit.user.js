@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.9.0
+// @version      2.9.1
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -512,12 +512,10 @@
     ui.pin.classList.toggle('on', CFG.pinMode === 2);
   }
   function setPinMode(mode) {
-    const changed = mode !== CFG.pinMode;
     CFG.pinMode = mode;
     GM_setValue('pinMode', mode);
     applyPinMode();
     if (mode !== 2) closePop();
-    if (changed) toast(['고정 해제', '📌 고정', '📌 확장 고정'][mode]);
   }
 
   // 화면 갱신 루프는 HUD가 보이는 동안만 돈다 (숨으면 즉시 정지)
