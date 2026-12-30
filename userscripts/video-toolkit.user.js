@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         영상 레퍼런스 툴킷 (Video Reference Toolkit)
 // @namespace    https://github.com/veryJune/veryjune.github.io
-// @version      2.9.1
+// @version      2.10.0
 // @description  모든 사이트 영상(유튜브·릴스·틱톡·X 등)에 미니 HUD — 배속(길게 누르기·휠·직접 입력)·프레임 이동·A-B 반복·원본 프레임 PNG·컬러 팔레트·다운로드 안내 + 릴스 탐색바
 // @author       veryJune
 // @match        *://*/*
@@ -47,7 +47,7 @@
       ['`↓` `↑`', '−0.1 / +0.1 · 영상 위에서'],
       ['`\\` `Num 0`', '1x ↔ 이전 배속'],
       ['`−` `+` 길게', '계속 조절 · 📌 확장 시'],
-      ['`🖱 0.05`', '휠 단위 조절 · 📌 확장 시'],
+      ['`± 0.05`', '휠 단위 조절 · 📌 확장 시'],
     ]],
     ['프레임 · 반복 · 캡처', [
       ['`,` `.`', '1프레임 뒤 / 앞 (유튜브 제외)'],
@@ -58,6 +58,7 @@
     ['툴바', [
       ['`📌` 클릭', '고정 → 확장 → 해제'],
       ['`📌` 우클릭', '바로 해제'],
+      ['`⋯`', '팔레트 · 다운로드 · 사용법'],
       ['툴바 끌기', '위치 이동 (사이트별 기억)'],
       ['`Space`', '재생 / 정지 (탐색바 붙은 곳)'],
       ['영상 위 휠', '배속 조절 (메뉴에서 켜기)'],
@@ -155,7 +156,6 @@
     download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.8-1.1 1.6v.5M12 17h.01',
     more: 'M6 12h.01M12 12h.01M18 12h.01',
-    mouse: 'M12 3a5.5 5.5 0 0 0-5.5 5.5v7a5.5 5.5 0 0 0 11 0v-7A5.5 5.5 0 0 0 12 3zM12 7v3',
     play: 'M8 5.5l11 6.5-11 6.5z',
     pause: 'M8.5 5.5v13M15.5 5.5v13',
   };
@@ -188,39 +188,33 @@
   const CSS = `
   :host{all:initial}
   .wrap{position:fixed;pointer-events:none;z-index:2147483640;font:500 12px/1.25 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;color:#f5f5f7;-webkit-font-smoothing:antialiased}
-  .bar{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;max-width:calc(100% - 16px);padding:3px;border-radius:11px;
+  .bar{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;max-width:calc(100% - 16px);padding:2px;border-radius:9px;font-size:11px;
     background:rgba(16,16,18,.38);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);border:1px solid rgba(255,255,255,.12);
     box-shadow:0 4px 18px rgba(0,0,0,.18);pointer-events:auto;transition:opacity .22s,transform .22s,background .18s}
   .bar.moved{translate:var(--tx) var(--ty)} .bar.drag{cursor:grabbing;transition:none} .bar:not(.drag) .main{cursor:grab}
   .bar:hover,.expanded .bar{background:rgba(16,16,18,.74);box-shadow:0 8px 28px rgba(0,0,0,.35)}
   .idle .bar,.idle .scrub{opacity:0;transform:translateY(-3px);pointer-events:none}
-  .idle.mini .bar{opacity:.45;transform:none;pointer-events:auto} .idle.mini .bar:hover{opacity:1}
+  .idle.mini .bar,.idle.expanded .bar{opacity:.45;transform:none;pointer-events:auto} .idle.mini .bar:hover,.idle.expanded .bar:hover{opacity:1}
   .main,.g{display:flex;align-items:center;gap:1px}
-  .main .px{display:none} .expanded .main .px{display:inline-flex}
-  .full,.rule{display:none}
-  /* 확장 고정: 3열 그리드로 두 줄의 열을 맞춤
-     [ − 1.00x + ]   [ 🖱 휠 단위 ]   [ 캡처 📌 ]
-     [ ◀  ▶ ]        [ A  B  반복 ]   [ 팔레트 다운로드 ? ] */
-  .expanded .bar{display:grid;grid-template-columns:auto auto auto;align-items:center;padding:4px}
-  .expanded .main,.expanded .full{display:contents}
-  .expanded .g{padding:0 6px} .expanded .c1{justify-self:start;padding-left:0} .expanded .c2{justify-self:center;justify-content:center;min-width:80px} .expanded .c3{justify-self:end;padding-right:0}
-  .expanded .rule{display:block;grid-column:1/-1;height:1px;margin:3px 2px;background:rgba(255,255,255,.1)}
-  /* 좁은 영상에선 한 줄 + 줄바꿈 */
-  .expanded.narrow .bar{display:flex;padding:3px} .expanded.narrow .main{display:flex} .expanded.narrow .rule{display:none}
-  .expanded.narrow .full{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1px;margin-top:2px;padding-top:3px;border-top:1px solid rgba(255,255,255,.1)}
-  .expanded.narrow .g{padding:0;min-width:0}
-  .step{gap:3px;padding-left:2px} .step svg{width:15px;height:15px;opacity:.7}
-  .stepin{all:unset;box-sizing:border-box;width:40px;height:22px;padding:0 3px;border-radius:6px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);
-    color:inherit;text-align:center;font:600 11.5px ui-monospace,Consolas,monospace;cursor:ns-resize;transition:background .15s}
+  .bar .px{display:none} .expanded .bar .px{display:inline-flex}
+  /* 확장 고정 = 한 줄:  − 1.00x + | ±0.20 | ◀ ▶ | A B ↻ 📷 ⋯ 📌 */
+  .vsep{width:1px;height:14px;margin:0 2px;background:rgba(255,255,255,.18)}
+  /* 좁은 영상에선 두 줄:  [− 1.00x +][±][📷 ⋯ 📌] / [◀ ▶][A B ↻] */
+  .expanded.narrow .main{display:grid;grid-template-columns:auto auto auto;grid-template-areas:"spd step tool" "frame loop loop";justify-content:end;justify-items:start;align-items:center;gap:2px 4px}
+  .expanded.narrow .bar .vsep{display:none}
+  .g-spd{grid-area:spd} .g-step{grid-area:step} .g-frame{grid-area:frame} .g-loop{grid-area:loop} .g-tool{grid-area:tool;justify-self:end}
+  .step{height:20px;padding:0 1px 0 4px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);color:#d1d1d6}
+  .stepin{all:unset;box-sizing:border-box;width:29px;height:18px;border-radius:5px;color:inherit;text-align:center;font:600 10.5px ui-monospace,Consolas,monospace;cursor:ns-resize;transition:background .15s}
   .stepin:hover{background:rgba(255,255,255,.16)} .stepin:focus{background:#fff;color:#111;cursor:text}
   button{all:unset;cursor:pointer;height:26px;min-width:26px;padding:0 5px;box-sizing:border-box;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;color:inherit;opacity:.88}
   button:hover{background:rgba(255,255,255,.14);opacity:1}
   button.on{background:#0a84ff;opacity:1}
   button.half{box-shadow:inset 0 0 0 1.5px #0a84ff;color:#64b5ff;opacity:1}
   svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-  .spd{min-width:46px;padding:0 4px;font-variant-numeric:tabular-nums;font-weight:600;cursor:ns-resize}
-  .spdin{all:unset;box-sizing:border-box;width:46px;height:24px;padding:0 4px;border-radius:7px;background:#fff;color:#111;text-align:center;font:600 12px ui-monospace,Consolas,monospace}
-  .ab{font-weight:700;font-size:11.5px}
+  .bar button{height:24px;min-width:24px;padding:0 2px;border-radius:6px} .bar svg{width:14px;height:14px} .bar .more svg{stroke-width:3}
+  .bar .spd{min-width:38px;padding:0 1px;font-variant-numeric:tabular-nums;font-weight:600;cursor:ns-resize}
+  .spdin{all:unset;box-sizing:border-box;width:38px;height:20px;padding:0 1px;border-radius:6px;background:#fff;color:#111;text-align:center;font:600 11px ui-monospace,Consolas,monospace}
+  .ab{font-weight:700}
   .status{position:absolute;bottom:44px;left:12px;padding:4px 8px;border-radius:7px;background:rgba(16,16,18,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
     font-variant-numeric:tabular-nums;font-size:11px;white-space:pre;opacity:0;transition:opacity .2s}
   .status.show{opacity:1}
@@ -246,6 +240,8 @@
   kbd{display:inline-block;min-width:12px;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.1);box-shadow:inset 0 -1px 0 rgba(255,255,255,.14);
     color:#f5f5f7;text-align:center;font:600 11px/1.45 ui-monospace,Consolas,monospace}
   .hnote{margin-top:12px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08);font-size:10.5px;color:#8e8e93}
+  .pop.menu{width:max-content;padding:4px;display:flex;flex-direction:column;gap:2px}
+  .pop.menu button{justify-content:flex-start;gap:8px;height:28px;padding:0 12px 0 8px}
   .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .row button{height:28px;padding:0 10px;background:rgba(255,255,255,.1)}
   .sw{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -321,24 +317,22 @@
     ui.pin = btn('pin', '클릭: 고정 → 확장 → 해제 · 우클릭: 해제', () => setPinMode((CFG.pinMode + 1) % 3));
     ui.pin.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); setPinMode(0); });
     ui.clear = btn('loop', '반복 해제 (Alt+L)', () => clearLoop(active));
-    ui.clear.style.display = 'none'; // 반복 지점이 있을 때만 보임
+    ui.clear.style.visibility = 'hidden'; // 반복 지점이 있을 때만 보임 (자리는 유지해 다른 버튼이 밀리지 않게)
+    ui.more = btn('more', '팔레트 · 다운로드 · 사용법', () => togglePop(popKind || 'more'), 'more');
     const minus = holdBtn('minus', '배속 -0.1 (길게 누르면 계속)', -0.1), plus = holdBtn('plus', '배속 +0.1 (길게 누르면 계속)', 0.1);
     const cam = btn('camera', '프레임 PNG 저장 (Alt+S)', () => snapshot(active));
-    [minus, plus, cam].forEach((b) => b.classList.add('px'));
-    ui.full = h('div', { class: 'full' },
-      h('div', { class: 'rule' }),
-      h('div', { class: 'g c1' }, btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1))),
-      h('div', { class: 'g c2' }, ui.A, ui.B, ui.clear),
-      h('div', { class: 'g c3' },
-        btn('palette', '이 프레임 컬러 팔레트', () => togglePop('palette')),
-        btn('download', '다운로드', () => togglePop('download')),
-        btn('help', '사용법', () => togglePop('help'))));
+    [minus, plus, cam, ui.more].forEach((b) => b.classList.add('px'));
+    const vsep = () => h('span', { class: 'vsep px' });
     ui.bar = h('div', { class: 'bar' },
       h('div', { class: 'main' },
-        h('div', { class: 'g c1' }, minus, ui.spd, plus),
-        h('div', { class: 'g c2 step px', title: '휠 한 칸당 배속 변화량' }, icon('mouse'), ui.step),
-        h('div', { class: 'g c3' }, cam, ui.pin)),
-      ui.full);
+        h('div', { class: 'g g-spd' }, minus, ui.spd, plus),
+        vsep(),
+        h('div', { class: 'g step g-step px', title: '휠 한 칸당 배속 변화량' }, '±', ui.step),
+        vsep(),
+        h('div', { class: 'g g-frame px' }, btn('back', '1프레임 뒤 ( , )', () => step(active, -1)), btn('fwd', '1프레임 앞 ( . )', () => step(active, 1))),
+        vsep(),
+        h('div', { class: 'g g-loop px' }, ui.A, ui.B, ui.clear),
+        h('div', { class: 'g g-tool' }, cam, ui.more, ui.pin)));
 
     ui.status = h('div', { class: 'status' });
     ui.fill = h('div', { class: 'fill' });
@@ -491,7 +485,7 @@
 
   // 마우스가 툴바 위에 머무는 동안은 숨기지 않음 (클릭으로 배속을 비교할 때 클릭이 영상으로 빠지지 않게)
   function goIdle() {
-    if (ui.bar.matches(':hover')) { idleTimer = setTimeout(goIdle, 600); return; }
+    if (ui.bar.matches(':hover') || ui.step.matches(':focus')) { idleTimer = setTimeout(goIdle, 600); return; }
     if (!popKind && !dragging && !ui.editing) ui.wrap.classList.add('idle');
   }
   function wake() {
@@ -530,9 +524,7 @@
     if (r.width < 80 || r.bottom < 0 || r.top > innerHeight) { ui.wrap.style.display = 'none'; return; }
     ui.wrap.style.display = '';
     Object.assign(ui.wrap.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-    ui.wrap.classList.toggle('narrow', r.width < 340);
-    // 확장 고정은 마우스가 떠나도 그대로 (작은 고정은 CSS에서 반투명하게)
-    if (CFG.pinMode === 2 && idle) ui.wrap.classList.remove('idle');
+    ui.wrap.classList.toggle('narrow', r.width < 372); // 한 줄 툴바(355px) + 양옆 여백
     const v = active, d = v.duration || 0;
     if (!ui.editing) ui.spd.textContent = `${v.playbackRate.toFixed(2)}x`;
     ui.fill.style.width = d ? `${(v.currentTime / d) * 100}%` : '0';
@@ -545,7 +537,7 @@
     ui.status.classList.toggle('show', !!lines);
     ui.A.classList.toggle('on', s.a != null);
     ui.B.classList.toggle('on', s.b != null);
-    ui.clear.style.display = s.a != null || s.b != null ? '' : 'none';
+    ui.clear.style.visibility = s.a != null || s.b != null ? '' : 'hidden';
   }
 
   function renderMarks() {
@@ -688,7 +680,7 @@
 
   /* ───────── 팝업 ───────── */
   function togglePop(kind) { popKind = popKind === kind ? null : kind; renderPop(); wake(); }
-  function closePop() { popKind = null; if (ui) ui.pop.style.display = 'none'; }
+  function closePop() { popKind = null; if (ui) { ui.pop.style.display = 'none'; ui.more.classList.remove('on'); } }
   const rowBtn = (label, fn) => h('button', { onclick: (e) => { e.stopPropagation(); fn(); } }, label);
 
   function renderPop() {
@@ -696,9 +688,16 @@
     const p = ui.pop;
     p.replaceChildren();
     p.style.display = popKind ? '' : 'none';
-    belowBar(p, 220);
+    p.classList.toggle('menu', popKind === 'more');
+    ui.more.classList.toggle('on', !!popKind);
+    belowBar(p, popKind === 'more' ? 100 : 220);
     const v = active;
     if (!popKind || !v) return;
+
+    if (popKind === 'more') {
+      [['palette', '컬러 팔레트'], ['download', '다운로드'], ['help', '사용법']].forEach(([kind, label]) =>
+        p.append(h('button', { onclick: (e) => { e.stopPropagation(); togglePop(kind); } }, icon(kind), label)));
+    }
 
     if (popKind === 'help') {
       p.append(h('h4', { text: '사용법' }));
